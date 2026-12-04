@@ -127,7 +127,7 @@ select.app-select-native {
 .install-auth-feedback { margin: -6px 0 12px; color: var(--muted); font-size: .74rem; line-height: 1.7; text-align: center; }
 h1, h2, p { margin-top: 0; } .login-card h1 { margin-bottom: 4px; font-size: 1.45rem; } .login-card > p { color: var(--muted); margin-bottom: 24px; }
 .login-card #invitationGateStatus { margin-bottom: 8px; } .login-card > .invitation-help-text { margin: 0 0 18px; color: var(--blue); font-size: .78rem; line-height: 1.7; }
-.invitation-email { margin: 7px 0 -12px; color: var(--muted); font-size: .72rem; line-height: 1.4; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.invitation-email { margin: 7px 0 8px; color: var(--muted); font-size: .72rem; line-height: 1.4; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .invitation-email bdi { color: var(--text); unicode-bidi: isolate; }
 form { text-align: right; } label { display: block; margin: 14px 0 6px; color: var(--text); font-weight: 700; font-size: .88rem; }
 .auth-form { display: grid; gap: 8px; }

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'idara-mob-admin-sall-8001c-v367';
+const CACHE_NAME = 'idara-mob-admin-sall-8001c-v368';
 const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
-    './css/mob-admin.css?v=guest-footer-clearance-1',
+    './css/mob-admin.css?v=invitation-email-spacing-1',
     './css/balance-verification.css?v=cash-reconciliation-help-1',
     './js/mob-admin-helpers.js?v=single-user-audit-1',
     './js/user-backup-helpers.js?v=backup-summary-count-3',
