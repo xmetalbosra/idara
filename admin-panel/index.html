@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101923">
+    <title>لوحة الإدارة | Idara</title>
+</head>
+<body>
+    <main class="page">
+        <section class="auth-layout" id="authView">
+            <aside class="auth-showcase" aria-label="معلومات لوحة الإدارة">
+                <div class="showcase-brand">
+                    <img src="/brand-icon.png" alt="">
+                    <span>Idara <small>لوحة الإدارة</small></span>
+                </div>
+                <div class="showcase-copy">
+                    <span class="showcase-kicker">مساحة تحكم آمنة</span>
+                    <h2>إدارة الدعوات والمستخدمين<br>بكل سهولة ووضوح</h2>
+                    <p>أنشئ رموزًا فريدة، وتابع الحسابات وتفعيل الخدمات من لوحة واحدة.</p>
+                </div>
+                <div class="showcase-feature">
+                    <span class="feature-mark" aria-hidden="true">✓</span>
+                    <span><strong>رموز مخصصة وآمنة</strong><small>لكل رمز استخدام واحد فقط</small></span>
+                </div>
+                <div class="showcase-decoration" aria-hidden="true"></div>
+            </aside>
+
+            <div class="auth-card">
+                <div class="auth-card-mark"><img src="/brand-icon.png" alt=""></div>
+                <p class="eyebrow">بوابة المسؤول</p>
+                <h1>مرحبًا بعودتك</h1>
+                <p class="muted auth-intro">سجّل الدخول للمتابعة إلى لوحة إدارة الدعوات والمستخدمين.</p>
+                <button class="button button-google" id="signInButton" type="button">
+                    <span class="google-mark" aria-hidden="true">G</span>
+                    <span>المتابعة باستخدام Google</span>
+                </button>
+                <div class="auth-divider"><span>أو سجّل الدخول بالبريد</span></div>
+                <form class="auth-form" id="emailSignInForm">
+                    <label for="authEmail">البريد الإلكتروني</label>
+                    <input id="authEmail" type="email" autocomplete="username" inputmode="email" dir="ltr" placeholder="name@example.com" required>
+                    <label for="authPassword">كلمة المرور</label>
+                    <input id="authPassword" type="password" autocomplete="current-password" dir="ltr" placeholder="••••••••" required>
+                    <button class="button button-primary" id="emailSignInButton" type="submit">تسجيل الدخول</button>
+                </form>
+                <p class="message" id="authMessage" role="alert"></p>
+                <p class="auth-footnote"><span aria-hidden="true">●</span> وصول آمن للمسؤولين فقط</p>
+            </div>
+        </section>
+
+        <section class="dashboard" id="dashboardView" hidden>
+            <header class="topbar">
+                <div class="topbar-brand">
+                    <img class="topbar-logo" src="/brand-icon.png" alt="">
+                    <div class="topbar-copy">
+                        <p class="eyebrow">Idara <span>/</span> لوحة التحكم</p>
+                        <h1>لوحة الإدارة</h1>
+                        <p class="muted" id="signedInEmail"></p>
+                    </div>
+                </div>
+                <button class="button button-quiet sign-out-button" id="signOutButton" type="button">
+                    <span aria-hidden="true">↗</span> تسجيل الخروج
+                </button>
+            </header>
+
+            <nav class="dashboard-tabs" id="dashboardTabs" role="tablist" aria-label="أقسام لوحة الإدارة">
+                <button class="dashboard-tab active" id="invitationsTab" type="button" role="tab" aria-selected="true" aria-controls="invitationsPanel" data-dashboard-tab="invitationsPanel">
+                    <span aria-hidden="true">⌑</span>
+                    <span><strong>رموز الدعوة</strong><small>إنشاء الرموز ومتابعة استخدامها</small></span>
+                </button>
+                <button class="dashboard-tab" id="usersTab" type="button" role="tab" aria-selected="false" aria-controls="usersPanel" data-dashboard-tab="usersPanel" tabindex="-1">
+                    <span aria-hidden="true">♙</span>
+                    <span><strong>إدارة المستخدمين</strong><small>الحسابات والتفعيل وإعداد Cloudinary</small></span>
+                </button>
+            </nav>
+
+            <section class="dashboard-tab-panel" id="invitationsPanel" role="tabpanel" aria-labelledby="invitationsTab">
+            <section class="panel create-panel">
+                <div class="panel-heading">
+                    <span class="section-icon create-icon" aria-hidden="true">+</span>
+                    <div>
+                        <h2>إنشاء رمز جديد</h2>
+                        <p class="muted">رمز عشوائي وفريد، صالح لحساب واحد فقط.</p>
+                    </div>
+                </div>
+                <form id="createForm" class="create-form">
+                    <label for="expiresAt">تاريخ انتهاء الصلاحية <span>(اختياري)</span></label>
+                    <div class="create-controls">
+                        <input id="expiresAt" type="datetime-local">
+                        <button class="button button-primary" id="createButton" type="submit">
+                            <span aria-hidden="true">+</span> إنشاء رمز
+                        </button>
+                    </div>
+                </form>
+                <div class="new-code" id="newCodeNotice" hidden>
+                    <span class="new-code-label">تم إنشاء رمز الدعوة</span>
+                    <code id="newCodeText" dir="ltr"></code>
+                    <button class="button button-small" id="copyNewCodeButton" type="button">نسخ الرمز</button>
+                </div>
+            </section>
+
+            <section class="panel codes-panel">
+                <div class="section-heading">
+                    <div class="panel-heading">
+                        <span class="section-icon list-icon" aria-hidden="true">≡</span>
+                        <div>
+                            <h2>سجل الدعوات</h2>
+                            <p class="muted">تُعرض أحدث الرموز التي أُنشئت أولًا.</p>
+                        </div>
+                    </div>
+                    <button class="button button-quiet refresh-button" id="refreshButton" type="button">
+                        <span aria-hidden="true">↻</span> تحديث القائمة
+                    </button>
+                </div>
+                <p class="message" id="pageMessage" role="status" aria-live="polite"></p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>رمز الدعوة</th>
+                                <th>الحالة</th>
+                                <th>تاريخ الإنشاء</th>
+                                <th>ينتهي في</th>
+                                <th>تاريخ الاستهلاك</th>
+                                <th>المستخدم</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="codesBody"></tbody>
+                    </table>
+                    <div class="empty-state" id="emptyState" hidden>لا توجد رموز دعوة حتى الآن.</div>
+                </div>
+                <div class="pagination">
+                    <button class="button button-quiet" id="previousPageButton" type="button" disabled>السابق</button>
+                    <span id="pageLabel">الصفحة 1</span>
+                    <button class="button button-quiet" id="nextPageButton" type="button" disabled>التالي</button>
+                </div>
+            </section>
+            </section>
+
+            <section class="dashboard-tab-panel users-tab-panel" id="usersPanel" role="tabpanel" aria-labelledby="usersTab" hidden>
+                <section class="panel global-cloudinary-panel">
+                    <div class="panel-heading">
+                        <span class="section-icon cloudinary-users-icon" aria-hidden="true">☁</span>
+                        <div>
+                            <h2>إعداد Cloudinary العام</h2>
+                            <p class="muted">يُستخدم تلقائيًا للحسابات التي لا تملك إعدادًا خاصًا بها.</p>
+                        </div>
+                    </div>
+                    <form id="globalCloudinaryForm" class="global-cloudinary-form">
+                        <label class="cloudinary-enabled-control" for="globalCloudinaryEnabled">
+                            <span>
+                                <strong>تفعيل الرفع السحابي العام</strong>
+                                <small>عند إيقافه، تُحفظ الصور محليًا إذا لم يوجد إعداد خاص بالحساب.</small>
+                            </span>
+                            <input id="globalCloudinaryEnabled" type="checkbox" disabled>
+                        </label>
+                        <div class="cloudinary-settings-fields">
+                            <label for="globalCloudinaryCloudName">Cloud name
+                                <input id="globalCloudinaryCloudName" type="text" maxlength="128" autocomplete="off" dir="ltr" spellcheck="false" disabled>
+                            </label>
+                            <label for="globalCloudinaryUploadPreset">Unsigned upload preset
+                                <input id="globalCloudinaryUploadPreset" type="text" maxlength="128" autocomplete="off" dir="ltr" spellcheck="false" disabled>
+                            </label>
+                            <p class="cloudinary-settings-help">يُستخدم Cloud name وUnsigned upload preset فقط؛ لا تُدخل API Secret.</p>
+                        </div>
+                        <p class="message global-cloudinary-message" id="globalCloudinarySettingsMessage" role="status" aria-live="polite"></p>
+                        <button class="button button-primary" id="saveGlobalCloudinaryButton" type="submit" disabled>حفظ الإعداد العام</button>
+                    </form>
+                </section>
+                <div class="users-overview">
+                    <div class="users-overview-heading">
+                        <div>
+                            <p class="eyebrow">نظرة عامة</p>
+                            <h2>إدارة المستخدمين</h2>
+                            <p class="muted">تابع الحسابات، تواريخ التسجيل والتفعيل، وتحكم بإعدادات Cloudinary لكل مستخدم.</p>
+                        </div>
+                        <button class="button button-quiet refresh-button" id="refreshUsersButton" type="button">
+                            <span aria-hidden="true">↻</span> تحديث المستخدمين
+                        </button>
+                    </div>
+                    <div class="user-stat-grid" aria-label="ملخص المستخدمين">
+                        <article class="user-stat-card">
+                            <span class="user-stat-icon total-users-icon" aria-hidden="true">♙</span>
+                            <span><small>إجمالي المستخدمين</small><strong id="usersTotalStat">٠</strong></span>
+                        </article>
+                        <article class="user-stat-card">
+                            <span class="user-stat-icon active-users-icon" aria-hidden="true">✓</span>
+                            <span><small>حسابات مفعّلة</small><strong id="usersActiveStat">٠</strong></span>
+                        </article>
+                        <article class="user-stat-card">
+                            <span class="user-stat-icon pending-users-icon" aria-hidden="true">◷</span>
+                            <span><small>بانتظار التفعيل</small><strong id="usersPendingStat">٠</strong></span>
+                        </article>
+                        <article class="user-stat-card">
+                            <span class="user-stat-icon cloudinary-users-icon" aria-hidden="true">☁</span>
+                            <span><small>Cloudinary مفعّل</small><strong id="usersCloudinaryStat">٠</strong></span>
+                        </article>
+                    </div>
+                </div>
+
+                <section class="panel users-panel">
+                    <div class="users-toolbar">
+                        <label class="user-search" for="userSearch">
+                            <span aria-hidden="true">⌕</span>
+                            <input id="userSearch" type="search" placeholder="ابحث بالاسم أو البريد الإلكتروني" autocomplete="off">
+                        </label>
+                        <label class="user-status-filter" for="userStatusFilter">
+                            <span>حالة الحساب</span>
+                            <select id="userStatusFilter">
+                                <option value="all">جميع الحالات</option>
+                                <option value="active">مفعّل</option>
+                                <option value="pending">بانتظار التفعيل</option>
+                                <option value="revoked">موقوف</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p class="message users-message" id="usersMessage" role="status" aria-live="polite"></p>
+                    <div class="table-wrap">
+                        <table class="users-table">
+                            <thead>
+                                <tr>
+                                    <th>اسم المستخدم</th>
+                                    <th>البريد الإلكتروني</th>
+                                    <th>تاريخ التسجيل</th>
+                                    <th>تاريخ التفعيل</th>
+                                    <th>حالة الحساب</th>
+                                    <th>Cloudinary</th>
+                                    <th>الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersBody"></tbody>
+                        </table>
+                        <div class="empty-state" id="usersEmptyState" hidden>لا يوجد مستخدمون لعرضهم.</div>
+                    </div>
+                </section>
+            </section>
+        </section>
+        <dialog class="cloudinary-dialog" id="cloudinarySettingsDialog" aria-labelledby="cloudinarySettingsTitle">
+            <form class="cloudinary-settings-form" id="cloudinarySettingsForm">
+                <header class="cloudinary-dialog-heading">
+                    <div>
+                        <p class="eyebrow">إعدادات المستخدم</p>
+                        <h2 id="cloudinarySettingsTitle">إعداد Cloudinary</h2>
+                    </div>
+                    <button class="button button-quiet cloudinary-dialog-close" id="closeCloudinarySettingsButton" type="button" aria-label="إغلاق">×</button>
+                </header>
+                <p class="cloudinary-settings-user" id="cloudinarySettingsUser" dir="auto"></p>
+                <label class="cloudinary-enabled-control" for="cloudinaryEnabled">
+                    <span>
+                        <strong>تفعيل Cloudinary</strong>
+                        <small>عند إيقافه لن يتمكن المستخدم من رفع الصور إلى Cloudinary.</small>
+                    </span>
+                    <input id="cloudinaryEnabled" type="checkbox">
+                </label>
+                <div class="cloudinary-settings-fields">
+                    <label for="cloudinaryCloudName">Cloud name
+                        <input id="cloudinaryCloudName" type="text" maxlength="128" autocomplete="off" dir="ltr" spellcheck="false">
+                    </label>
+                    <label for="cloudinaryUploadPreset">Unsigned upload preset
+                        <input id="cloudinaryUploadPreset" type="text" maxlength="128" autocomplete="off" dir="ltr" spellcheck="false">
+                    </label>
+                    <p class="cloudinary-settings-help">يعتمد التطبيق على Cloud name وUnsigned upload preset للرفع؛ لا تُدخل API Secret.</p>
+                </div>
+                <p class="message cloudinary-settings-message" id="cloudinarySettingsMessage" role="status" aria-live="polite"></p>
+                <div class="cloudinary-dialog-actions">
+                    <button class="button button-quiet" id="cancelCloudinarySettingsButton" type="button">إلغاء</button>
+                    <button class="button button-primary" id="saveCloudinarySettingsButton" type="submit">حفظ الإعدادات</button>
+                </div>
+            </form>
+        </dialog>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="إدارة">
+    <script>
+        var themeStorageKey = 'xmetalMobAdminTheme:sall-8001c';
+        var themePreference = '';
+        try {
+            themePreference = localStorage.getItem(themeStorageKey) || '';
+        } catch (error) {
+            console.warn('Unable to read saved theme preference.', error);
+        }
+        if (['system', 'light', 'dark'].indexOf(themePreference) === -1) {
+            try {
+                var legacyTheme = sessionStorage.getItem(themeStorageKey);
+                if (legacyTheme === 'light' || legacyTheme === 'dark') {
+                    themePreference = legacyTheme;
+                    try {
+                        localStorage.setItem(themeStorageKey, themePreference);
+                    } catch (error) {
+                        console.warn('Unable to migrate saved theme preference.', error);
+                    }
+                }
+            } catch (error) {
+                console.warn('Unable to read legacy theme preference.', error);
+            }
+        }
+        if (['system', 'light', 'dark'].indexOf(themePreference) === -1) themePreference = 'system';
+        var systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var initialTheme = themePreference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themePreference;
+        document.documentElement.dataset.themePreference = themePreference;
+        document.documentElement.dataset.theme = initialTheme;
+        document.querySelector('meta[name="theme-color"]').content = initialTheme === 'dark' ? '#0b1220' : '#f4f7fb';
+    </script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <title>إدارة</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/mob-admin.css?v=guest-footer-clearance-1">
+    <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-1">
+</head>
+<body class="mob-admin-page">
+    <div class="splash-screen" id="splashScreen" aria-label="جاري تشغيل التطبيق">
+        <div class="splash-mark"><img src="icons/icon-512.png" alt=""></div>
+        <strong>إدارة</strong>
+        <span>جاري التجهيز...</span>
+    </div>
+
+    <div class="login-screen" id="loginScreen" hidden>
+        <main class="login-card auth-page">
+            <div class="brand-header">
+                <div class="brand-mark"><img src="icons/icon-512.png" alt="إدارة"></div>
+                <div class="brand-copy">
+                    <p class="eyebrow">إدارة متجرك باحتراف</p>
+                    <p class="auth-copy">نظّم المبيعات والمخزون والفواتير والمزيد في مكان واحد.</p>
+                </div>
+            </div>
+            <button class="install-app-cta" id="install-app-auth" data-install-app type="button" aria-label="تثبيت تطبيق إدارة">
+                <span class="install-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"></path></svg></span>
+                <span class="install-app-copy"><strong>ثبّت تطبيق إدارة</strong><small>وصول أسرع من الشاشة الرئيسية</small></span>
+                <span class="install-app-action">تثبيت</span>
+            </button>
+            <p class="install-auth-feedback" id="installAuthFeedback" role="status" aria-live="polite" hidden></p>
+            <div class="auth-header" id="loginHeader"><h2 id="loginTitle">تسجيل الدخول إلى حسابك</h2></div>
+            <form id="loginForm" class="auth-form" autocomplete="on">
+                <label for="email">البريد الإلكتروني</label>
+                <input id="email" type="email" autocomplete="username" placeholder="name@example.com" required>
+                <label class="auth-field" for="password">
+                    <div class="field-header-row">
+                        <span class="field-label">كلمة المرور</span>
+                        <button id="showLoginPassword" class="password-visibility-toggle" type="button" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار كلمة المرور</button>
+                    </div>
+                    <input id="password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••••" required>
+                </label>
+                <div class="login-links-row">
+                    <button class="forgot-password-button" id="forgotPasswordButton" type="button">هل نسيت كلمة المرور؟</button>
+                    <div class="auth-policy-login">
+                        <span>للاطلاع على</span>
+                        <button type="button" class="auth-policy-link" data-open-privacy>سياسة الخصوصية وشروط الاستخدام</button>
+                    </div>
+                </div>
+                <p class="forgot-password-feedback" id="forgotPasswordFeedback" role="status" aria-live="polite"></p>
+                <button class="primary-button" type="submit">تسجيل الدخول</button>
+                <p class="form-error" id="loginError" role="alert"></p>
+                <button class="text-button" id="showRegisterButton" type="button">إنشاء حساب جديد</button>
+            </form>
+            <div class="google-signin-options" id="authProviderOptions">
+                <div class="login-divider"><span>أو</span></div>
+                <button class="google-signin-button" id="googleSignInButton" type="button">
+                    <span class="google-signin-mark" aria-hidden="true">G</span>
+                    <span>المتابعة باستخدام Google</span>
+                </button>
+                <p class="form-error" id="googleAuthError" role="alert"></p>
+                <div class="login-divider"><span>أو جرّب التطبيق</span></div>
+                <button class="guest-signin-button" id="guestSignInButton" type="button">
+                    <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                    <span>الدخول كضيف تجريبي</span>
+                </button>
+                <p class="guest-trial-intro">
+                    <span>حساب مؤقت لاستكشاف الميزات.</span>
+                    <span>لا تعتمد عليه كحساب دائم ولا تحفظ فيه معلومات مهمة.</span>
+                </p>
+                <p class="form-error" id="guestAuthError" role="alert"></p>
+            </div>
+            <div class="auth-header" id="registerHeader" hidden><h2>إنشاء حساب جديد</h2></div>
+            <form id="registerForm" class="auth-form" autocomplete="on" hidden>
+                <label for="registerName">الاسم أو اللقب</label>
+                <input id="registerName" type="text" maxlength="100" autocomplete="name" placeholder="الاسم أو اللقب" required>
+                <label for="registerPhone">رقم الهاتف</label>
+                <input id="registerPhone" type="tel" inputmode="tel" maxlength="32" autocomplete="tel" dir="ltr" placeholder="رقم الهاتف" required>
+                <label for="registerEmail">البريد الإلكتروني</label>
+                <input id="registerEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
+                <label class="auth-field" for="registerPassword">
+                    <div class="field-header-row">
+                        <span class="field-label">كلمة المرور</span>
+                        <button id="showRegisterPasswords" class="password-visibility-toggle" type="button" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار كلمة المرور</button>
+                    </div>
+                    <input id="registerPassword" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" required>
+                </label>
+                <label class="auth-field" for="registerPasswordConfirm">
+                    <span class="field-label">تأكيد كلمة المرور</span>
+                    <input id="registerPasswordConfirm" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" required>
+                </label>
+                <div class="auth-policy-consent">
+                    <input id="registerPrivacyConsent" type="checkbox" required aria-label="أوافق على سياسة الخصوصية وشروط الاستخدام">
+                    <label for="registerPrivacyConsent">أوافق على</label>
+                    <button type="button" class="auth-policy-link" data-open-privacy>سياسة الخصوصية وشروط الاستخدام</button>
+                </div>
+                <button class="primary-button" type="submit">إنشاء الحساب</button>
+                <p class="form-error" id="registerError" role="alert"></p>
+                <button class="text-button" id="showLoginButton" type="button">لديك حساب؟ تسجيل الدخول</button>
+            </form>
+        </main>
+    </div>
+
+    <div class="modal-backdrop" id="privacyPolicyModal" hidden>
+        <section class="modal privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacyPolicyModalTitle">
+            <button class="close-button" data-close-modal="privacyPolicyModal" type="button" aria-label="إغلاق">×</button>
+            <header class="privacy-modal-header">
+                <span class="privacy-modal-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span>
+                <div>
+                    <p class="eyebrow">الشفافية والخصوصية</p>
+                    <h2 id="privacyPolicyModalTitle">سياسة الخصوصية وشروط الاستخدام</h2>
+                    <p>تاريخ السريان وآخر تحديث: 3 ديسمبر 2026</p>
+                </div>
+            </header>
+            <div class="privacy-policy-content">
+                <section>
+                    <h3>1. الجهة المشغّلة ونطاق الوثيقة</h3>
+                    <p>تشرح هذه الوثيقة طريقة التعامل مع البيانات وشروط استخدام تطبيق إدارة، بما في ذلك نسخة الويب والنسخة المثبتة على الجهاز. ويقصد بمالك التطبيق الجهة المالكة له أو المشغّلة أو من تفوضه بإدارته، ويقصد بالمستخدم كل من ينشئ حسابًا أو يدخل إلى التطبيق أو يستخدمه.</p>
+                    <p>تسري هذه الوثيقة على الميزات المتاحة داخل التطبيق. أما المواقع أو الخدمات الخارجية التي تختار فتحها من خلال روابط التطبيق، فتخضع لشروط وسياسات الجهات التي تديرها. إذا لم توافق على هذه الشروط، فتوقف عن استخدام التطبيق.</p>
+                </fieldset>
+                <section>
+                    <h3>2. البيانات التي تدخلها أو تنتج عن استخدامك</h3>
+                    <ul>
+                        <li><strong>الحساب والمصادقة:</strong> الاسم ووسائل التواصل التي تدخلها، البريد الإلكتروني، معرّف الحساب، وطريقة تسجيل الدخول وحالة الحساب أو الدعوة.</li>
+                        <li><strong>بيانات النشاط التجاري:</strong> المنتجات والفئات والكميات والأسعار والمبيعات وفواتير البيع والشراء والخصومات وسجلات العمليات وتقارير المخزون والأرباح والتحقق من الرصيد.</li>
+                        <li><strong>بيانات الزبائن أو الموردين:</strong> المعلومات التي تختار إدخالها في الفواتير أو الملاحظات، مثل الاسم ورقم الهاتف والعنوان واسم المورد.</li>
+                        <li><strong>بيانات الشركة والصور:</strong> اسم الشركة ووسائل التواصل التي تضيفها، وصور المنتجات أو الصور المرجعية التي تختار إضافتها.</li>
+                        <li><strong>بيانات التشغيل:</strong> إعدادات التطبيق والتفضيلات والجلسة ومعرّفات السجلات وتواريخ العمليات اللازمة لتشغيل الميزات وحفظها.</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>3. كيفية جمع البيانات</h3>
+                    <p>تأتي البيانات مما تدخله أنت، أو مما ينتج عن العمليات التي تنفذها، أو مما يقدمه مزود تسجيل الدخول عند استخدامه. لا تطلب الميزات المعتادة بيانات لا تحتاجها لتشغيل الحساب أو السجلات التي تختار إنشاءها.</p>
+                </section>
+                <section>
+                    <h3>4. لماذا تُستخدم البيانات</h3>
+                    <ul>
+                        <li>إنشاء الحساب والتحقق من الدخول وإدارة الموافقات والصلاحيات.</li>
+                        <li>حفظ المنتجات والمخزون والفواتير والمبيعات والسجلات وعرض التقارير والحسابات التي تطلبها.</li>
+                        <li>مزامنة بيانات الحساب بين الأجهزة، وتشغيل التخزين المحلي لحساب الضيف.</li>
+                        <li>حماية الخدمة، معالجة الأعطال، تقديم الدعم، والتحقق من العمليات عند الحاجة.</li>
+                        <li>الاستجابة للطلبات النظامية أو حماية حقوق المستخدمين ومالك التطبيق وفق القانون.</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>5. مكان التخزين ومزودو الخدمات</h3>
+                    <p>تُستخدم خدمات Firebase للمصادقة وقاعدة بيانات السحابة لحسابات المستخدمين المسجلين. ويستخدم حساب الضيف تخزينًا محليًا في المتصفح على الجهاز؛ لذلك قد لا تنتقل بياناته إلى أجهزتك الأخرى، وقد يؤدي مسح بيانات الموقع أو المتصفح أو فقدان الجهاز إلى فقدانها.</p>
+                    <p>عند تفعيل خدمة رفع الصور وإعدادها، تُرسل الصور التي تختار رفعها إلى Cloudinary ويُحفظ رابطها ضمن سجلات التطبيق. وقد تُحفظ بعض بيانات وصور تجربة الضيف محليًا. تخضع خدمات Firebase وGoogle وCloudinary لشروطها وسياسات الخصوصية الخاصة بها، وقد تعالج البيانات في مواقع جغرافية مختلفة.</p>
+                </section>
+                <section>
+                    <h3>6. مشاركة البيانات والروابط الخارجية</h3>
+                    <p>لا يبيع مالك التطبيق بياناتك الشخصية. وقد تُعالج البيانات لدى مزودي الخدمات التقنيين اللازمين لتشغيل الميزات، أو يُفصح عنها عند وجود التزام نظامي أو ضرورة لحماية الحسابات والخدمة والحقوق. وعند فتح روابط التواصل أو الخدمات الخارجية، تصبح معالجتك للبيانات خاضعة أيضًا لسياسات تلك الجهات.</p>
+                </section>
+                <section>
+                    <h3>7. الاحتفاظ بالبيانات وحذفها</h3>
+                    <p>تُحتفظ بيانات الحساب والسجلات ما دامت لازمة لتشغيل الخدمة أو لحفظ السجلات التي أنشأتها أو للوفاء بالتزامات نظامية وحل النزاعات. وقد تبقى نسخ احتياطية لفترة لدى مزودي الخدمة وفق أنظمتهم. ويمكنك طلب حذف الحساب أو بياناته عبر قنوات التواصل الرسمية الظاهرة في التطبيق؛ ويُنفذ الطلب ضمن الحدود التقنية والنظامية، ولا يشمل ما يلزم الاحتفاظ به بموجب القانون.</p>
+                    <p>يوفر التطبيق إمكانية تنزيل نسخة احتياطية من بياناته واستيرادها إلى حساب آخر. لا تتضمن النسخة بيانات تسجيل الدخول أو إعدادات مزودي الخدمات الحساسة، وهي ملف غير مشفر تلقائيًا؛ تقع مسؤولية حفظه في مكان آمن وعدم مشاركته على المستخدم. تظل الصور المحفوظة لدى مزودي الخدمات مرتبطة بتلك الخدمات، وقد يتطلب استيراد الصور المحلية إعداد مزود صور في الحساب المستهدف.</p>
+                    <p>بيانات الضيف محلية على الجهاز وليست بديلاً عن النسخ الاحتياطي. لا تحفظ فيها معلومات حساسة أو بيانات تجارية مهمة دون نسخة مستقلة.</p>
+                </section>
+                <section>
+                    <h3>8. أمن الحساب والبيانات</h3>
+                    <p>تُستخدم ضوابط وصول وإجراءات تقنية مناسبة لطبيعة الخدمة، لكن لا يمكن ضمان أمان مطلق أو استمرار الخدمة دون انقطاع. حافظ على سرية كلمة المرور والجهاز، ولا تشارك بيانات الدخول، وأبلغ مالك التطبيق عبر قنوات الدعم إذا اشتبهت بوصول غير مصرح به إلى حسابك.</p>
+                </section>
+                <section>
+                    <h3>9. حقوقك وطلبات الخصوصية</h3>
+                    <ul>
+                        <li>طلب الاطلاع على بيانات حسابك أو تصحيحها أو حذفها، وفق القانون والإمكانات التقنية.</li>
+                        <li>إيقاف الميزات الاختيارية أو سحب موافقتك عليها متى كانت قابلة للإيقاف.</li>
+                        <li>التواصل عبر القنوات الرسمية داخل التطبيق؛ وقد نطلب تحققًا من هويتك لحماية بياناتك.</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>10. مسؤوليتك عن بيانات الآخرين</h3>
+                    <p>أنت مسؤول عن دقة البيانات التي تدخلها وعن امتلاكك الحق أو الأساس النظامي لإدخال بيانات الزبائن أو الموردين، وإبلاغهم عند اللزوم بطريقة استخدام بياناتهم. أدخل الحد اللازم فقط، ولا ترفع محتوى ينتهك خصوصية الغير أو حقوقهم.</p>
+                </section>
+                <section>
+                    <h3>11. الملكية الفكرية وحقوق النشر</h3>
+                    <p>تعود حقوق الملكية الفكرية في التطبيق، بما في ذلك اسمه وشعاراته وتصميمه وواجهاته ونصوصه وأعماله البرمجية ومواده، إلى مالك التطبيق أو أصحاب الحقوق المرخصين له. جميع هذه الحقوق محفوظة، ولا يمنحك إنشاء حساب أو استخدام التطبيق ملكية لأي جزء منه. وتظل المكونات التابعة لأطراف أخرى خاضعة لتراخيص أصحابها.</p>
+                    <p>يُمنح المستخدم إذنًا محدودًا وشخصيًا وغير حصري وغير قابل للتحويل لاستخدام النسخة المتاحة من التطبيق في إدارة نشاطه، ما دام ملتزمًا بهذه الشروط. لا يجوز بيع التطبيق أو نسخه أو إعادة نشره أو تأجيره أو ترخيصه للغير أو إزالة إشعارات الحقوق أو الادعاء بملكيته، إلا بإذن كتابي من صاحب الحق أو بما يسمح به القانون.</p>
+                </section>
+                <section>
+                    <h3>12. الاستخدام الممنوع</h3>
+                    <p>يُحظر استخدام التطبيق بما يخالف القانون أو حقوق الآخرين، أو انتحال هوية الغير، أو إدخال برمجيات ضارة، أو تعطيل الخدمة أو محاولة الوصول إلى بيانات أو حسابات دون إذن. كما يُحظر تجاوز ضوابط الدخول والصلاحيات، أو نسخ البيانات آليًا على نحو يضر بالخدمة، أو فك التطبيق أو تعديل مكوناته أو إعادة توزيعها دون تصريح، إلا بالقدر الذي لا يجوز منعه قانونًا.</p>
+                </section>
+                <section>
+                    <h3>13. أمن الخدمة والإبلاغ عن الثغرات</h3>
+                    <p>لا يجوز فحص التطبيق أو اختبار أنظمته أو محاولة استغلال ثغرة أمنية أو تجاوز الحماية دون موافقة كتابية مسبقة من مالك التطبيق. إذا لاحظت مشكلة أمنية، أبلغ عنها عبر قنوات التواصل الرسمية، وتوقف عن اختبارها ولا تدخل إلى بيانات الغير أو تنسخها أو تنشر معلوماتها.</p>
+                </section>
+                <section>
+                    <h3>14. دقة السجلات وتوفر الخدمة</h3>
+                    <p>التطبيق أداة مساعدة لإدارة العمليات، ولا يحل محل مراجعتك المحاسبية أو استشارتك القانونية أو الضريبية. تقع عليك مسؤولية التحقق من الأسعار والكميات والفواتير والنتائج، والاحتفاظ بنسخ مستقلة من سجلاتك المهمة. قد تتغير الميزات أو تتوقف مؤقتًا للصيانة أو لأسباب تقنية أو أمنية، ولا يمكن ضمان خلو الخدمة من الأخطاء أو فقدان البيانات.</p>
+                    <p>تُطبق أي حدود للمسؤولية فقط بالقدر الذي يسمح به القانون، ولا تستبعد هذه الوثيقة الحقوق التي لا يجوز استبعادها نظامًا.</p>
+                </section>
+                <section>
+                    <h3>15. الأهلية وإيقاف الاستخدام</h3>
+                    <p>استخدم التطبيق إذا كنت مؤهلًا قانونيًا في بلدك، وبالنيابة عن نشاط تملك صلاحية إدارته. يجوز تقييد الحساب أو إيقافه عند الاشتباه بإساءة الاستخدام أو وجود التزام نظامي أو خطر أمني، مع إشعار المستخدم متى كان ذلك مناسبًا وممكنًا.</p>
+                </section>
+                <section>
+                    <h3>16. التعديلات والتواصل</h3>
+                    <p>قد تُحدّث هذه الوثيقة عند تغير التطبيق أو مزودي الخدمة أو المتطلبات النظامية، ويُعرض تاريخ آخر تحديث في أعلاها. تُفسر وتُطبق بما لا يخالف القوانين الإلزامية واجبة التطبيق. لطلبات الخصوصية أو الاستفسارات أو الإبلاغ الأمني، استخدم قنوات التواصل الرسمية المعروضة داخل التطبيق.</p>
+                </section>
+            </div>
+            <div class="privacy-modal-actions">
+                <button class="primary-button" type="button" id="acceptPrivacyFromModal">أوافق وأتابع</button>
+                <button class="secondary-button" type="button" data-close-modal="privacyPolicyModal">إغلاق</button>
+            </div>
+        </section>
+    </div>
+
+    <div class="login-screen" id="invitationGateScreen" hidden>
+        <div class="login-card">
+            <div class="brand-mark"><img src="icons/icon-512.png" alt=""></div>
+            <h1>تفعيل الحساب</h1>
+            <p id="invitationGateStatus" role="status" aria-live="polite">أدخل رمز الدعوة للمتابعة.</p>
+            <p class="invitation-help-text">ليس لديك رمز دعوة؟ تواصل مع المطوّر عبر واتساب أو تيليجرام للحصول عليه.</p>
+            <form id="invitationCodeForm">
+                <label for="invitationCode">رمز الدعوة</label>
+                <input id="invitationCode" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" dir="ltr" required>
+                <p class="invitation-email" id="invitationGateEmail" hidden>بريدك: <bdi id="invitationGateEmailValue" dir="ltr"></bdi></p>
+                <button class="primary-button" id="redeemInvitationButton" type="submit">تفعيل الحساب</button>
+                <p class="form-error" id="invitationCodeError" role="alert"></p>
+            </form>
+            <button class="primary-button" id="retryAccessStatusButton" type="button" hidden>إعادة المحاولة</button>
+            <button class="secondary-auth-button" id="signOutPendingButton" type="button">تسجيل الخروج</button>
+            <footer class="app-footer">
+                <p>تم التطوير بواسطة: <span>إبراهيم المقداد</span></p>
+                <nav class="app-footer-links" aria-label="روابط التواصل مع المطور">
+                    <a href="https://wa.me/963937708649" target="_blank" rel="noopener noreferrer" aria-label="محادثة واتساب مع إبراهيم المقداد">
+                        <i class="fab fa-whatsapp" aria-hidden="true"></i><span>wa.me/963937708649</span>
+                    </a>
+                    <a href="https://t.me/ibrahimbosra" target="_blank" rel="noopener noreferrer" aria-label="قناة تليجرام إبراهيم المقداد">
+                        <i class="fab fa-telegram" aria-hidden="true"></i><span>t.me/ibrahimbosra</span>
+                    </a>
+                </nav>
+            </footer>
+        </div>
+    </div>
+
+    <main class="app-shell" id="appShell" hidden>
+        <div class="offline-readonly-banner" id="offlineReadonlyBanner" role="status" aria-live="polite" hidden>
+            <i class="fas fa-wifi" aria-hidden="true"></i>
+            <span id="offlineReadonlyMessage">لا يوجد اتصال بالإنترنت.</span>
+            <small id="offlineLastSyncTime"></small>
+        </div>
+        <header class="topbar">
+            <div>
+                <span class="eyebrow">Idara</span>
+            </div>
+        </header>
+
+        <section class="toolbar" aria-label="البحث في المنتجات">
+            <button class="theme-toggle-button" id="themeToggleButton" type="button" aria-label="المظهر تلقائي حسب الجهاز" title="المظهر تلقائي حسب الجهاز">
+                <i class="fas fa-circle-half-stroke" aria-hidden="true"></i>
+            </button>
+            <div class="search-box">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input id="productSearch" type="text" inputmode="search" enterkeyhint="search" placeholder="ابحث عن منتج" aria-label="ابحث عن منتج" autocomplete="off">
+                <button class="search-clear-button" id="clearProductSearch" type="button" aria-label="مسح البحث" hidden>×</button>
+            </div>
+            <button class="install-button" id="installButton" type="button" aria-label="تثبيت التطبيق" title="تثبيت التطبيق" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"></path></svg>
+                <span class="install-button-label">تثبيت</span>
+            </button>
+            <button class="add-product-button" id="addProductButton" type="button" aria-label="إنشاء منتج جديد">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"></path></svg>
+            </button>
+        </section>
+
+        <div class="sticky-product-filters">
+            <nav class="product-filters" id="productFilters" aria-label="تصفية المنتجات">
+                <button class="product-filter" type="button" data-product-filter="all"><span>كل المنتجات</span><span class="filter-count" data-filter-count="all">0</span></button>
+                <button class="product-filter active" type="button" data-product-filter="available"><span>المتوفر</span><span class="filter-count" data-filter-count="available">0</span></button>
+                <button class="product-filter" type="button" data-product-filter="expired"><span>المنتهية</span><span class="filter-count" data-filter-count="expired">0</span></button>
+            </nav>
+            <nav class="category-filters" id="categoryFilters" aria-label="تصفية الفئات" dir="rtl"></nav>
+        </div>
+        <div class="search-summary" id="searchSummary" aria-live="polite" hidden></div>
+        <section class="products-grid" id="productsGrid" aria-live="polite"></section>
+        <div class="empty-state" id="productsEmpty" hidden>لا توجد منتجات متاحة</div>
+        <footer class="app-footer">
+            <button class="app-footer-privacy-link" type="button" data-open-privacy>سياسة الخصوصية والاستخدام</button>
+            <p>تم التطوير بواسطة: <span>إبراهيم المقداد</span></p>
+            <nav class="app-footer-links" aria-label="روابط التواصل مع المطور">
+                <a href="https://wa.me/963937708649" target="_blank" rel="noopener noreferrer" aria-label="محادثة واتساب مع إبراهيم المقداد">
+                    <i class="fab fa-whatsapp" aria-hidden="true"></i><span>wa.me/963937708649</span>
+                </a>
+                <a href="https://t.me/ibrahimbosra" target="_blank" rel="noopener noreferrer" aria-label="قناة تليجرام إبراهيم المقداد">
+                    <i class="fab fa-telegram" aria-hidden="true"></i><span>t.me/ibrahimbosra</span>
+                </a>
+            </nav>
+        </footer>
+        <nav class="bottom-navigation" aria-label="التنقل الرئيسي">
+            <button class="bottom-navigation-item" id="accountButton" type="button" aria-label="بياناتك">
+                <i class="fas fa-user" aria-hidden="true"></i><span>بياناتك</span>
+            </button>
+            <button class="bottom-navigation-item" id="currencySettingsButton" type="button" aria-label="العملة">
+                <i class="fas fa-coins" aria-hidden="true"></i><span>العملة</span>
+            </button>
+            <button class="bottom-navigation-item bottom-navigation-primary" id="invoiceSaleButton" type="button" aria-label="بيع فاتورة">
+                <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i><span>بيع فاتورة</span>
+            </button>
+            <button class="bottom-navigation-item" id="recordsButton" type="button" aria-label="السجلات">
+                <i class="fas fa-book-open" aria-hidden="true"></i><span>السجلات</span>
+            </button>
+            <div class="toolbar-menu-wrap bottom-navigation-menu-wrap">
+                <button class="toolbar-menu-toggle bottom-navigation-item" id="toolbarMenuButton" type="button" aria-label="القائمة" aria-haspopup="true" aria-expanded="false" aria-controls="toolbarMenu">
+                    <i class="fas fa-bars" aria-hidden="true"></i><span>القائمة</span>
+                </button>
+                <div class="toolbar-menu" id="toolbarMenu" hidden>
+                    <button class="toolbar-menu-item" id="refreshDataButton" type="button"><i class="fas fa-sync-alt" aria-hidden="true"></i> تحديث البيانات</button>
+                    <button class="balance-verification-open toolbar-menu-item" id="openBalanceVerification" type="button"><i class="fas fa-calculator" aria-hidden="true"></i> مطابقة الصندوق</button>
+                    <button class="toolbar-menu-item" id="categorySettingsButton" type="button"><i class="fas fa-tags" aria-hidden="true"></i> الفئات</button>
+                    <button class="toolbar-menu-item" id="inventoryDashboardButton" type="button"><i class="fas fa-warehouse" aria-hidden="true"></i> المخزون</button>
+                    <button class="toolbar-menu-item" id="settingsButton" type="button"><i class="fas fa-cog" aria-hidden="true"></i> الإعدادات</button>
+                    <div class="toolbar-menu-divider" role="separator"></div>
+                    <button class="toolbar-menu-item account-logout-menu-item" id="accountLogoutButton" type="button"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> تسجيل الخروج</button>
+                    <p class="account-logout-menu-status" id="accountLogoutStatus" role="status" aria-live="polite" hidden></p>
+                </div>
+            </div>
+        </nav>
+        <aside class="guest-trial-banner" id="guestTrialNotice" role="note" hidden>
+            <span class="guest-trial-banner-icon" aria-hidden="true"><i class="fa-solid fa-flask"></i></span>
+            <div>
+                <strong>حساب تجريبي</strong>
+                <p class="guest-trial-banner-copy">
+                    <span>حساب مؤقت لاستكشاف الميزات.</span>
+                    <span>لا تعتمد عليه كحساب دائم ولا تحفظ فيه معلومات مهمة.</span>
+                </p>
+            </div>
+        </aside>
+    </main>
+
+    <div class="modal-backdrop" id="accountModal" hidden>
+        <section class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+            <button class="close-button" data-close-modal="accountModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">بيانات الحساب</p>
+            <h2 id="accountTitle">الحساب</h2>
+            <div class="account-content-area" id="accountContentArea">
+                <div class="settings-tabs account-tabs" id="accountTabs" role="tablist" aria-label="تبويبات بيانات الحساب">
+                    <button class="settings-tab active" id="accountUserTab" type="button" role="tab" aria-selected="true" aria-controls="accountUserPanel" data-account-tab="accountUserPanel" tabindex="0">بيانات المستخدم</button>
+                    <button class="settings-tab" id="accountCompanyTab" type="button" role="tab" aria-selected="false" aria-controls="accountCompanyPanel" data-account-tab="accountCompanyPanel" tabindex="-1">بيانات الشركة</button>
+                </div>
+                <section class="account-tab-panel" id="accountUserPanel" role="tabpanel" aria-labelledby="accountUserTab">
+                <div class="account-settings-page">
+                    <section class="settings-section account-settings-section">
+                        <div class="settings-section-heading">
+                            <h3>بيانات الحساب</h3>
+                            <p>حدّث بياناتك الشخصية المرتبطة بهذا الحساب.</p>
+                        </div>
+                        <form id="accountForm" class="account-settings-form">
+                            <div class="account-settings-fields">
+                                <label for="accountName">الاسم أو اللقب
+                                    <input id="accountName" type="text" maxlength="100" autocomplete="name" required>
+                                </label>
+                                <label for="accountPhone">رقم الهاتف
+                                    <input id="accountPhone" type="tel" inputmode="tel" maxlength="32" autocomplete="tel" dir="ltr" required>
+                                </label>
+                                <label for="accountEmail">البريد الإلكتروني
+                                    <input id="accountEmail" type="email" readonly aria-describedby="accountEmailNote" dir="ltr">
+                                    <small id="accountEmailNote">البريد الإلكتروني مرتبط بتسجيل الدخول ولا يمكن تغييره من هنا.</small>
+                                </label>
+                            </div>
+                            <p class="account-settings-status" id="accountError" role="status" aria-live="polite"></p>
+                            <button class="primary-button" id="saveAccountButton" type="submit">حفظ بيانات الحساب</button>
+                        </form>
+                    </section>
+                    <section class="settings-section account-settings-section">
+                        <div class="settings-section-heading">
+                            <h3>تغيير كلمة المرور</h3>
+                            <p>أدخل كلمة المرور الحالية، ثم كلمة المرور الجديدة مرتين.</p>
+                        </div>
+                        <form id="passwordChangeForm" class="account-settings-form">
+                            <div class="account-settings-fields">
+                                <label for="currentPassword">كلمة المرور الحالية
+                                    <input id="currentPassword" type="password" autocomplete="current-password" required>
+                                </label>
+                                <label for="newPassword">كلمة المرور الجديدة
+                                    <input id="newPassword" type="password" autocomplete="new-password" minlength="6" required>
+                                </label>
+                                <label for="confirmNewPassword">تأكيد كلمة المرور الجديدة
+                                    <input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="6" required>
+                                </label>
+                            </div>
+                            <p class="account-settings-status password-change-status" id="passwordChangeStatus" role="status" aria-live="polite"></p>
+                            <button class="primary-button" id="changePasswordButton" type="submit">تغيير كلمة المرور</button>
+                        </form>
+                    </section>
+                </div>
+                </section>
+                <section class="account-tab-panel" id="accountCompanyPanel" role="tabpanel" aria-labelledby="accountCompanyTab" hidden>
+                <form id="companyProfileForm">
+                    <div class="settings-tabs company-tabs" id="companyTabs" role="tablist" aria-label="تبويبات بيانات الشركة">
+                        <button class="settings-tab active" id="companyInfoTab" type="button" role="tab" aria-selected="true" aria-controls="companyInfoPanel" data-company-tab="companyInfoPanel" tabindex="0">معلومات</button>
+                        <button class="settings-tab" id="companyPhonesTab" type="button" role="tab" aria-selected="false" aria-controls="companyPhonesPanel" data-company-tab="companyPhonesPanel" tabindex="-1">هواتف</button>
+                        <button class="settings-tab" id="companySocialTab" type="button" role="tab" aria-selected="false" aria-controls="companySocialPanel" data-company-tab="companySocialPanel" tabindex="-1">وسائل التواصل الاجتماعي</button>
+                    </div>
+                    <section class="company-tab-panel" id="companyInfoPanel" role="tabpanel" aria-labelledby="companyInfoTab">
+                        <section class="settings-section">
+                            <div class="settings-section-heading">
+                                <h3>معلومات الشركة</h3>
+                                <p>تُستخدم لتعريف الشركة في بيانات الحساب والفاتورة.</p>
+                            </div>
+                            <label for="companyName">اسم الشركة</label>
+                            <input id="companyName" type="text" maxlength="100" placeholder="شركة النور التجارية">
+                            <label for="companyOfferings">النشاط التجاري الذي تقدمه الشركة</label>
+                            <input id="companyOfferings" type="text" maxlength="300" placeholder="التجارة العامة والتوزيع">
+                            <label for="companyAddress">العنوان</label>
+                            <input id="companyAddress" type="text" maxlength="200" placeholder="عنوان الشركة">
+                            <label for="companyDetails">تفاصيل الشركة</label>
+                            <textarea id="companyDetails" maxlength="500" rows="3" placeholder="نبذة أو تفاصيل إضافية"></textarea>
+                        </section>
+                    </section>
+                    <section class="company-tab-panel" id="companyPhonesPanel" role="tabpanel" aria-labelledby="companyPhonesTab" hidden>
+                        <section class="settings-section">
+                            <div class="settings-section-heading">
+                                <h3>هواتف التواصل الخاصة بالشركة</h3>
+                                <p>يمكن إضافة حتى 3 أرقام؛ اسم صاحب الرقم اختياري.</p>
+                            </div>
+                            <div id="companyContacts" class="company-contacts"></div>
+                            <button class="secondary-button company-add-contact" id="addCompanyContactButton" type="button">إضافة هاتف</button>
+                        </section>
+                    </section>
+                    <section class="company-tab-panel" id="companySocialPanel" role="tabpanel" aria-labelledby="companySocialTab" hidden>
+                        <section class="settings-section">
+                            <div class="settings-section-heading">
+                                <h3>وسائل التواصل الاجتماعي</h3>
+                                <p>أضف رابطًا أو رقمًا أو اسم مستخدم لكل وسيلة لتظهر مع أيقونتها في ترويسة الفاتورة.</p>
+                            </div>
+                            <div id="companySocialLinks" class="company-social-links"></div>
+                            <div class="company-social-picker" id="companySocialPicker">
+                                <button class="company-social-picker-toggle" id="companySocialPickerToggle" type="button" aria-expanded="false" aria-controls="companySocialPlatforms">
+                                    <span class="company-social-picker-symbol" aria-hidden="true">+</span>
+                                    <span class="company-social-picker-copy"><strong>إضافة وسيلة تواصل</strong><small id="companySocialPickerSummary">اختر المنصات التي تريد إضافتها</small></span>
+                                    <span class="company-social-picker-count" id="companySocialPickerCount">0 / 4</span>
+                                    <span class="company-social-picker-chevron" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m5 7.5 5 5 5-5"></path></svg></span>
+                                </button>
+                                <div class="company-social-picker-menu" id="companySocialPlatforms" role="group" aria-label="اختر وسيلة تواصل اجتماعي" hidden>
+                                    <div class="company-social-picker-menu-heading">
+                                        <strong>اختر المنصة</strong>
+                                        <span>يمكنك إضافة أكثر من وسيلة</span>
+                                    </div>
+                                    <div class="company-social-platforms"></div>
+                                </div>
+                            </div>
+                        </section>
+                    </section>
+                    <p class="form-error company-profile-status" id="companyProfileStatus" role="status" aria-live="polite"></p>
+                    <button class="primary-button" id="saveCompanyProfileButton" type="submit">حفظ بيانات الشركة</button>
+                </form>
+                </section>
+            </div>
+        </section>
+    </div>
+
+    <div class="modal-backdrop" id="saleModal" hidden>
+        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="saleModalTitle">
+            <button class="close-button" data-close-modal="saleModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow" id="saleModalEyebrow">تسجيل بيع</p>
+            <h2 id="saleModalTitle">بيع منتج</h2>
+            <p class="modal-product" id="saleProductName"></p>
+            <form id="saleForm">
+                <div class="quantity-label-row"><label for="saleQuantity">الكمية</label><span class="available-stock" id="availableStock" aria-live="polite"></span></div>
+                <input id="saleQuantity" type="number" min="0.01" step="0.01" required>
+                <p class="quantity-warning" id="quantityWarning" role="alert" hidden></p>
+                <div class="quick-quantity-row" id="quickQuantityButtons" aria-label="كميات سريعة">
+                    <button type="button" data-quick-quantity="0.25">0.25</button><button type="button" data-quick-quantity="0.5">0.5</button><button type="button" data-quick-quantity="1">1</button><button type="button" data-quick-quantity="2">2</button><button type="button" data-quick-quantity="3">3</button><button type="button" data-quick-quantity="4">4</button><button type="button" data-quick-quantity="5">5</button><button type="button" data-quick-quantity="6">6</button><button type="button" data-quick-quantity="7">7</button><button type="button" data-quick-quantity="8">8</button><button type="button" data-quick-quantity="9">9</button><button type="button" data-quick-quantity="10">10</button>
+                </div>
+                <div class="price-fields-row">
+                    <div class="price-field"><label for="salePrice">إجمالي سعر البيع <span id="saleCurrencyLabel"></span></label><div class="sale-currency-input"><input id="salePrice" type="number" min="0" step="any" required><button id="saleCurrencyToggle" type="button" aria-label="تبديل عملة سعر البيع" title="تبديل عملة سعر البيع">⇄</button></div></div>
+                    <div class="price-field"><label for="saleUnitPrice">سعر القطعة الواحدة</label><input id="saleUnitPrice" type="text" readonly aria-readonly="true"></div>
+                </div>
+                <p class="input-hint">يُحسب الإجمالي تلقائيًا من سعر البيع الأساسي عند تغيير الكمية، ويتوقف ذلك بعد تعديل السعر يدويًا.</p>
+                <button class="reset-price-button" id="resetSalePrice" type="button">إعادة السعر الأساسي</button>
+                <p class="calculated-total" id="calculatedTotal">الإجمالي: 0</p>
+                <button class="primary-button" type="submit">تأكيد البيع</button>
+                <p class="form-error" id="saleError" role="alert"></p>
+            </form>
+        </section>
+    </div>
+
+    <div class="modal-backdrop" id="invoiceSaleModal" hidden>
+        <section class="modal invoice-sale-modal" role="dialog" aria-modal="true" aria-labelledby="invoiceSaleTitle">
+            <button class="close-button" data-close-modal="invoiceSaleModal" type="button" aria-label="إغلاق">×</button>
+            <h2 id="invoiceSaleTitle">تجهيز فاتورة مبيعات</h2>
+            <form id="invoiceSaleForm" novalidate>
+                <section class="invoice-sale-products" aria-labelledby="invoiceProductsTitle">
+                    <div class="invoice-section-heading"><h3 id="invoiceProductsTitle">عملة الفاتورة</h3></div>
+                    <div class="invoice-display-options" id="invoiceDisplayOptions" role="radiogroup" aria-label="طريقة عرض أسعار الفاتورة" hidden>
+                        <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="secondary"><span id="invoiceSecondaryOnlyLabel">العملة الثانوية فقط</span></label>
+                        <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="primary" checked><span>الدولار فقط</span></label>
+                        <label class="invoice-display-option"><input type="radio" name="invoiceDisplayCurrency" value="both"><span>الاثنان معًا</span></label>
+                    </div>
+                    <div class="invoice-product-picker">
+                        <button class="invoice-product-dropdown-toggle" id="invoiceProductDropdownToggle" type="button" aria-expanded="false" aria-controls="invoiceProductDropdown">
+                            <span class="invoice-product-dropdown-label">اختر المنتجات</span>
+                            <span class="invoice-product-dropdown-chevron" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" focusable="false"><path d="m7 10 5 5 5-5"></path></svg>
+                            </span>
+                        </button>
+                        <div class="invoice-product-dropdown" id="invoiceProductDropdown" hidden>
+                            <div class="invoice-product-search-sticky">
+                                <input id="invoiceProductSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="ابحث عن منتج" aria-label="ابحث عن منتج للفاتورة">
+                            </div>
+                            <div class="invoice-product-choices" id="invoiceProductChoices" role="group" aria-label="اختر منتجات الفاتورة"></div>
+                        </div>
+                    </div>
+                    <div class="invoice-sale-lines" id="invoiceSaleLines"></div>
+                </section>
+                <p class="form-error" id="invoiceSaleError" role="alert"></p>
+                <button class="primary-button" id="continueInvoiceSetup" type="button">متابعة تجهيز الفاتورة</button>
+            </form>
+        </section>
+    </div>
+
+    <div class="modal-backdrop" id="invoiceDetailsModal" hidden>
+        <section class="modal invoice-details-modal" role="dialog" aria-modal="true" aria-labelledby="invoiceDetailsTitle">
+            <button class="close-button" data-close-modal="invoiceDetailsModal" type="button" aria-label="إغلاق">×</button>
+            <h2 id="invoiceDetailsTitle">بيانات الزبون ومعاينة الفاتورة</h2>
+            <div class="invoice-details-content">
+            <fieldset class="invoice-sale-customer" aria-labelledby="invoiceCustomerTitle">
+                <legend id="invoiceCustomerTitle">بيانات الزبون</legend>
+                <label for="invoiceCustomerName">اسم الزبون <span>(مطلوب)</span><input id="invoiceCustomerName" type="text" maxlength="80" autocomplete="name" placeholder="أدخل اسم الزبون"></label>
+                <label for="invoiceCustomerPhone">رقم الهاتف <span>(اختياري)</span><input id="invoiceCustomerPhone" type="tel" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="أدخل رقم الهاتف"></label>
+                <label for="invoiceCustomerAddress">العنوان <span>(اختياري)</span><input id="invoiceCustomerAddress" type="text" maxlength="160" autocomplete="street-address" placeholder="أدخل العنوان"></label>
+                <label for="invoiceOrganizerName">منظم الفاتورة <span>(اختياري)</span><input id="invoiceOrganizerName" type="text" maxlength="100" autocomplete="off" placeholder="اسم الحساب"></label>
+                <label class="invoice-note-field" for="invoiceNote"><span class="invoice-note-label">ملاحظة على الفاتورة <span>(اختياري - تظهر أسفل الفاتورة)</span></span><input id="invoiceNote" type="text" maxlength="140" autocomplete="off" placeholder="اكتب ملاحظة اختيارية"></label>
+            </fieldset>
+            <fieldset class="invoice-sale-discount" aria-labelledby="invoiceDiscountTitle">
+                <legend id="invoiceDiscountTitle">ملخص الفاتورة</legend>
+                <div class="invoice-export-summary invoice-sale-discount-summary" id="invoiceSaleDiscountSummary" aria-live="polite">
+                    <div class="invoice-export-count-card"><span>عدد الأصناف</span><strong data-invoice-summary-product-count>0</strong></div>
+                    <div class="invoice-export-count-card"><span>عدد القطع</span><strong data-invoice-summary-quantity>0</strong></div>
+                    <div class="invoice-export-total-card"><span data-invoice-summary-total-label>إجمالي الفاتورة</span><strong><bdi data-invoice-summary-total-before dir="auto">0 $</bdi></strong></div>
+                    <div class="invoice-export-discount-card" hidden><span data-invoice-summary-discount-label>قيمة الخصم</span><strong><bdi data-invoice-summary-discount dir="auto">0 $</bdi></strong></div>
+                    <div class="invoice-export-final-card" hidden><span>الإجمالي بعد الخصم</span><strong><bdi data-invoice-summary-total-after dir="auto">0 $</bdi></strong></div>
+                </div>
+                <fieldset class="invoice-discount-options">
+                    <legend>تفعيل الخصم</legend>
+                    <div class="invoice-discount-option">
+                        <button type="button" data-invoice-discount-mode="percentage" aria-pressed="false">خصم مئوي</button>
+                        <label class="invoice-discount-value" id="invoicePercentDiscountWrap" for="invoicePercentDiscount"><input id="invoicePercentDiscount" type="number" min="0.01" max="100" step="0.01" inputmode="decimal" aria-label="نسبة الخصم بالمئة" placeholder="0" disabled><span>%</span></label>
+                    </div>
+                    <div class="invoice-discount-option">
+                        <button type="button" data-invoice-discount-mode="amount" aria-pressed="false">خصم بمبلغ ثابت</button>
+                        <div class="invoice-discount-value" id="invoiceAmountDiscountWrap"><input id="invoiceAmountDiscount" type="number" min="0.01" step="0.01" inputmode="decimal" aria-label="قيمة الخصم بالعملة المحددة" placeholder="0.00" disabled><button id="invoiceAmountDiscountCurrencyToggle" type="button" aria-label="تبديل عملة مبلغ الخصم" hidden>⇄</button><span id="invoiceCurrencyLabel">$</span></div>
+                    </div>
+                </fieldset>
+            </fieldset>
+            <p class="form-error" id="invoiceDetailsError" role="alert"></p>
+            </div>
+            <div class="invoice-details-actions">
+                <button class="secondary-button" id="backToInvoicePreparation" type="button"><i class="fas fa-arrow-right" aria-hidden="true"></i><span>رجوع</span></button>
+                <button class="secondary-button" id="previewInvoiceButton" type="button"><i class="fas fa-eye" aria-hidden="true"></i><span>معاينة</span></button>
+                <button class="primary-button" id="saveInvoiceButton" type="button"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span>حفظ الفاتورة</span></button>
+            </div>
+        </section>
+    </div>
+
+    <div class="modal-backdrop invoice-preview-modal-backdrop" id="invoicePreviewModal" hidden>
+        <section class="modal invoice-preview-modal" role="dialog" aria-modal="true" aria-labelledby="invoicePreviewTitle">
+            <button class="close-button" data-close-modal="invoicePreviewModal" type="button" aria-label="إغلاق المعاينة">×</button>
+            <section class="invoice-preview" aria-labelledby="invoicePreviewTitle">
+                <div class="invoice-preview-heading">
+                    <div><p class="eyebrow">معاينة مباشرة</p><h3 id="invoicePreviewTitle">معاينة فاتورة المبيعات</h3></div>
+                </div>
+                <div id="invoicePreviewContent" aria-live="polite"></div>
+                <div class="invoice-preview-actions" id="invoiceExportPreviewActions" hidden>
+                    <button class="secondary-button" id="backFromInvoiceExportPreview" type="button">رجوع</button>
+                    <button class="primary-button" id="confirmInvoiceExport" type="button">تأكيد التصدير</button>
+                </div>
+            </section>
+        </section>
+    </div>
+
+    <div class="modal-backdrop category-create-backdrop" id="categoryEditModal" hidden>
+        <section class="modal category-create-modal" role="dialog" aria-modal="true" aria-labelledby="categoryEditTitle">
+            <button class="close-button" data-close-modal="categoryEditModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">الفئات</p>
+            <h2 id="categoryEditTitle">تعديل الفئة</h2>
+            <label for="editCategoryName">اسم الفئة</label>
+            <input id="editCategoryName" type="text" maxlength="100" autocomplete="off" placeholder="اسم الفئة">
+            <div class="category-edit-actions">
+                <button class="primary-button" id="saveEditedCategory" type="button">حفظ التعديلات</button>
+                <button class="category-edit-delete" id="deleteEditedCategory" type="button">حذف الفئة</button>
+            </div>
+            <p class="form-error" id="categoryEditError" role="alert"></p>
+        </section>
+    </div>
+
+    <div class="modal-backdrop" id="historyModal" hidden>
+        <section class="modal records-modal history-modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+            <header class="records-modal-header">
+                <button class="close-button" data-close-modal="historyModal" type="button" aria-label="إغلاق">×</button>
+                <h2 id="historyTitle">السجلات</h2>
+            </header>
+            <div class="records-tabs" id="recordsTabs" role="tablist" aria-label="أقسام السجلات">
+                <button class="records-tab active" id="salesHistoryTab" type="button" role="tab" aria-selected="true" aria-controls="salesHistoryPanel" data-records-tab="sales">المبيعات</button>
+                <button class="records-tab" id="purchaseInvoicesTab" type="button" role="tab" aria-selected="false" aria-controls="purchaseInvoicesPanel" data-records-tab="invoices" tabindex="-1">فواتير الشراء</button>
+                <button class="records-tab" id="operationsLogTab" type="button" role="tab" aria-selected="false" aria-controls="operationsLogPanel" data-records-tab="operations" tabindex="-1">العمليات</button>
+            </div>
+            <section class="records-panel" id="salesHistoryPanel" role="tabpanel" aria-labelledby="salesHistoryTab">
+                <p class="sales-history-status" id="salesHistoryStatus">يعرض سجل مبيعاتك الفردية والفواتير</p>
+                <p class="records-feedback" id="salesHistoryFeedback" role="status" aria-live="polite"></p>
+                <div id="salesHistory" class="sales-history" aria-live="polite"></div>
+                <button class="load-more" id="loadMoreSales" type="button" hidden>عرض المزيد</button>
+            </section>
+            <section class="records-panel" id="purchaseInvoicesPanel" role="tabpanel" aria-labelledby="purchaseInvoicesTab" hidden>
+                <p class="records-description" id="purchaseInvoicesStatus">يعرض سجل الفواتير التي قمت بشرائها</p>
+                <p class="records-feedback" id="purchaseInvoicesFeedback" role="status" aria-live="polite"></p>
+                <div id="purchaseInvoicesList" class="operations-log-list"></div>
+                <button id="loadMorePurchaseInvoices" class="load-more" type="button" hidden>عرض المزيد</button>
+            </section>
+            <section class="records-panel" id="operationsLogPanel" role="tabpanel" aria-labelledby="operationsLogTab" hidden>
+                <div class="operations-log-toolbar">
+                    <p id="operationsLogStatus">يعرض كامل العمليات التي تمت من خلال المستخدم</p>
+                    <button id="clearOperationsLog" type="button">مسح السجل</button>
+                </div>
+                <p class="records-feedback" id="operationsLogFeedback" role="status" aria-live="polite"></p>
+                <div id="operationsLogList" class="operations-log-list"></div>
+                <button id="loadMoreOperations" class="load-more" type="button" hidden>عرض المزيد</button>
+            </section>
+        </section>
+    </div>
+
+    <div class="modal-backdrop" id="inventoryDashboardModal" hidden>
+        <section class="modal inventory-dashboard-modal" role="dialog" aria-modal="true" aria-labelledby="inventoryDashboardTitle">
+            <button class="close-button" data-close-modal="inventoryDashboardModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">ملخص المخزون والأرباح</p>
+            <h2 id="inventoryDashboardTitle">المخزون</h2>
+            <section class="inventory-overview" aria-label="ملخص المخزون الحالي">
+                <article class="inventory-metric inventory-capital">
+                    <span class="inventory-metric-icon"><i class="fas fa-vault" aria-hidden="true"></i></span>
+                    <div><small>رأس المال في المخزون</small><strong id="inventoryCapitalValue">—</strong><span>بحسب تكلفة القطع المتوفرة</span></div>
+                </article>
+                <article class="inventory-metric">
+                    <span class="inventory-metric-icon"><i class="fas fa-boxes-stacked" aria-hidden="true"></i></span>
+                    <div><small>إجمالي الأصناف</small><strong id="inventoryItemCount">—</strong><span>عدد المنتجات المسجلة</span></div>
+                </article>
+                <article class="inventory-metric">
+                    <span class="inventory-metric-icon"><i class="fas fa-cubes" aria-hidden="true"></i></span>
+                    <div><small>إجمالي القطع</small><strong id="inventoryUnitCount">—</strong><span>مجموع الكميات المتوفرة</span></div>
+                </article>
+            </section>
+            <section class="inventory-profit-section" aria-labelledby="inventoryProfitTitle">
+                <div class="inventory-section-heading">
+                    <div><h3 id="inventoryProfitTitle">ملخص الأرباح</h3><p>تُقرأ أرباح اليوم والأسبوع والشهر من الملخصات اليومية المحفوظة، وتُحمّل الأشهر السابقة عند اختيارها.</p></div>
+                    <span class="inventory-profit-icon"><i class="fas fa-chart-line" aria-hidden="true"></i></span>
+                </div>
+                <p class="inventory-dashboard-status" id="inventoryDashboardStatus" role="status" aria-live="polite"></p>
+                <div class="inventory-month-list" id="inventoryCurrentMonthSummary"></div>
+                <div class="inventory-archive-controls">
+                    <span>استعراض شهر سابق</span>
+                    <div class="inventory-archive-fields">
+                        <label for="inventoryArchiveYear">السنة<input id="inventoryArchiveYear" type="number" min="1900" step="1" inputmode="numeric"></label>
+                        <label for="inventoryArchiveMonth">الشهر (1–12)<input id="inventoryArchiveMonth" type="number" min="1" max="12" step="1" inputmode="numeric"></label>
+                        <button id="loadInventoryArchiveMonth" type="button">تحميل</button>
+                    </div>
+                    <p id="inventoryArchiveStatus" role="status" aria-live="polite">اختر شهرًا سابقًا ثم اضغط «تحميل»؛ تُعرض الأشهر التي سجلت مبيعات فقط.</p>
+                </div>
+                <div class="inventory-month-list" id="inventoryMonthlySummaries"></div>
+                <div class="daily-profit-verification">
+                    <button id="verifyDailyProfitSummaries" type="button">تحقق من ملخصات الأرباح</button>
+                    <button id="repairDailyProfitSummaries" type="button" hidden>إصلاح الملخصات بعد التحقق</button>
+                    <p id="dailyProfitVerificationStatus" role="status" aria-live="polite"></p>
+                </div>
+                <p class="inventory-rate-note">تُبنى الملخصات من سجلات البيع وسعر الصرف المحفوظ وقت العملية. استخدم «تحقق» لمقارنة السجلات أو إعادة بناء الملخصات عند الحاجة.</p>
+            </section>
+        </section>
+    </div>
+
+    <div class="balance-verification-backdrop" id="balanceVerificationModal" hidden>
+        <section class="balance-verification-modal" role="dialog" aria-modal="true" aria-labelledby="balanceVerificationTitle">
+            <button class="balance-verification-close" id="closeBalanceVerification" type="button" aria-label="إغلاق">×</button>
+            <div class="balance-verification-heading">
+                <h2 id="balanceVerificationTitle">مطابقة الصندوق</h2>
+                <button class="balance-verification-help-toggle" id="balanceVerificationHelpToggle" type="button" aria-label="شرح مطابقة الصندوق" aria-expanded="false" aria-controls="balanceVerificationHelp">؟</button>
+            </div>
+            <p class="balance-verification-help" id="balanceVerificationHelp" role="note" hidden>تساعدك على معرفة إن كان النقد في الدرج يطابق الرصيد المتوقع. أدخل القيم يدويًا: رصيد البداية + المبيعات + السدادات − الديون − السحوبات. ثم قارن الناتج بالمبلغ الموجود فعليًا؛ وتُحفظ نتيجة المطابقة في السجل عند الضغط على «حفظ التحقق».</p>
+            <form id="balanceVerificationForm" novalidate>
+                <div class="balance-verification-fields">
+                    <label>رصيد الدرج قبل بدء البيع<span class="balance-verification-input-wrap"><input type="text" inputmode="decimal" data-balance-field="openingBalance" autocomplete="off"><button class="search-clear-button balance-verification-clear-button" type="button" data-clear-balance-field="openingBalance" aria-label="مسح قيمة رصيد الدرج قبل بدء البيع">×</button></span></label>
+                    <label>إجمالي المبيعات الكاملة<span class="balance-verification-input-wrap"><input type="text" inputmode="decimal" data-balance-field="grossSales" autocomplete="off"><button class="search-clear-button balance-verification-clear-button" type="button" data-clear-balance-field="grossSales" aria-label="مسح قيمة إجمالي المبيعات الكاملة">×</button></span></label>
+                    <label>إجمالي السدادات<span class="balance-verification-input-wrap"><input type="text" inputmode="decimal" data-balance-field="debtPayments" autocomplete="off"><button class="search-clear-button balance-verification-clear-button" type="button" data-clear-balance-field="debtPayments" aria-label="مسح قيمة إجمالي السدادات">×</button></span></label>
+                    <label>إجمالي الديون<span class="balance-verification-input-wrap"><input type="text" inputmode="decimal" data-balance-field="debts" autocomplete="off"><button class="search-clear-button balance-verification-clear-button" type="button" data-clear-balance-field="debts" aria-label="مسح قيمة إجمالي الديون">×</button></span></label>
+                    <label>إجمالي السحوبات<span class="balance-verification-input-wrap"><input type="text" inputmode="decimal" data-balance-field="withdrawals" autocomplete="off"><button class="search-clear-button balance-verification-clear-button" type="button" data-clear-balance-field="withdrawals" aria-label="مسح قيمة إجمالي السحوبات">×</button></span></label>
+                    <label>المبلغ الموجود في الدرج الآن<span class="balance-verification-input-wrap"><input type="text" inputmode="decimal" data-balance-field="actualBalance" autocomplete="off"><button class="search-clear-button balance-verification-clear-button" type="button" data-clear-balance-field="actualBalance" aria-label="مسح قيمة المبلغ الموجود في الدرج الآن">×</button></span></label>
+                </div>
+
+                <section class="balance-verification-result is-incomplete" id="balanceVerificationResult" aria-live="polite">
+                    <strong id="balanceVerificationStatus">أدخل القيم الست لبدء التحقق</strong>
+                    <div class="balance-verification-totals" id="balanceVerificationTotals" hidden></div>
+                    <div class="balance-verification-equation" id="balanceVerificationEquation" hidden></div>
+                    <p id="balanceVerificationMessage">تُحسب النتيجة تلقائياً عند إدخال جميع القيم.</p>
+                    <p class="balance-verification-note" id="balanceVerificationNote" hidden></p>
+                </section>
+                <p class="balance-verification-feedback" id="balanceVerificationFeedback" role="status" aria-live="polite"></p>
+                <button class="balance-verification-save" id="saveBalanceVerification" type="submit" disabled>حفظ التحقق</button>
+            </form>
+            <section class="balance-verification-history" aria-labelledby="balanceVerificationHistoryTitle">
+                <h3 id="balanceVerificationHistoryTitle">سجل التحقق من الرصيد</h3>
+                <div class="balance-verification-history-list" id="balanceVerificationHistoryList" aria-live="polite"></div>
+                <button class="balance-verification-more" id="loadMoreBalanceVerifications" type="button" hidden>عرض 3 عمليات أخرى</button>
+            </section>
+            <section class="balance-verification-detail" id="balanceVerificationDetail" role="dialog" aria-modal="true" aria-labelledby="balanceVerificationDetailTitle" hidden>
+                <div class="balance-verification-detail-dialog">
+                    <button class="balance-verification-close" id="backToBalanceVerificationHistory" type="button" aria-label="إغلاق تفاصيل العملية">×</button>
+                    <h2 id="balanceVerificationDetailTitle">تفاصيل التحقق</h2>
+                    <div id="balanceVerificationDetailContent"></div>
+                </div>
+            </section>
+        </section>
+    </div>
+
+    <div class="modal-backdrop settings-backdrop" id="settingsModal" hidden>
+        <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+            <button class="close-button" data-close-modal="settingsModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">إعدادات التطبيق</p>
+            <h2 id="settingsTitle">الإعدادات</h2>
+            <div class="settings-tabs settings-modal-tabs" id="settingsModalTabs" role="tablist" aria-label="تبويبات الإعدادات">
+                <button class="settings-tab active" id="settingsDisplayTab" type="button" role="tab" aria-selected="true" aria-controls="displaySettingsPanel" data-settings-tab="displaySettingsPanel" tabindex="0"><i class="fas fa-display" aria-hidden="true"></i> العرض</button>
+                <button class="settings-tab" id="settingsBackupTab" type="button" role="tab" aria-selected="false" aria-controls="backupSettingsPanel" data-settings-tab="backupSettingsPanel" tabindex="-1"><i class="fas fa-shield-halved" aria-hidden="true"></i> النسخ الاحتياطي</button>
+            </div>
+            <section class="settings-section display-settings" id="displaySettingsPanel" role="tabpanel" aria-labelledby="settingsDisplayTab">
+                <h3 id="displaySettingsTitle"><i class="fas fa-display" aria-hidden="true"></i> إعدادات العرض</h3>
+                <div class="display-setting-row">
+                    <div><strong>المظهر</strong><span>تلقائي حسب الجهاز أو اختر وضعًا يدويًا</span></div>
+                    <select id="themeModeSelect" aria-label="اختيار مظهر التطبيق">
+                        <option value="system">حسب الجهاز</option>
+                        <option value="light">فاتح</option>
+                        <option value="dark">داكن</option>
+                    </select>
+                </div>
+            </section>
+            <section class="backup-settings-panel" id="backupSettingsPanel" role="tabpanel" aria-labelledby="settingsBackupTab" hidden>
+                <p class="backup-modal-intro">نزّل ملفًا يحتوي على بياناتك داخل التطبيق، ثم احتفظ به على جهاز آمن أو مساحة تخزين تثق بها.</p>
+                <div class="backup-reminder-notice" id="backupReminderNotice" role="status" hidden>
+                    <i class="fas fa-bell" aria-hidden="true"></i>
+                    <p>حان موعد حفظ نسخة احتياطية من بياناتك. نزّل الملف واحتفظ به لتتمكن من استعادة بياناتك عند الحاجة.</p>
+                </div>
+                <section class="settings-section backup-reminder-section" aria-labelledby="backupReminderTitle">
+                    <h3 id="backupReminderTitle"><i class="fas fa-calendar-check" aria-hidden="true"></i> تذكير النسخ الاحتياطي</h3>
+                    <label class="backup-reminder-toggle" for="backupReminderEnabled">
+                        <input id="backupReminderEnabled" type="checkbox" checked>
+                        <span>تفعيل التذكير التلقائي</span>
+                    </label>
+                    <label class="backup-frequency-label" for="backupReminderInterval">تكرار التذكير</label>
+                    <select id="backupReminderInterval">
+                        <option value="daily">كل يوم</option>
+                        <option value="weekly" selected>كل أسبوع</option>
+                        <option value="monthly">كل شهر</option>
+                    </select>
+                    <p class="backup-schedule-status" id="backupScheduleStatus" role="status"></p>
+                    <p class="backup-last-success" id="backupLastSuccess"></p>
+                </section>
+                <section class="settings-section backup-data-section" aria-labelledby="backupActionsTitle">
+                    <h3 id="backupActionsTitle"><i class="fas fa-shield-halved" aria-hidden="true"></i> حفظ البيانات أو استعادتها</h3>
+                    <p class="backup-data-copy">تشمل النسخة المنتجات والمخزون والمبيعات والفواتير والسجلات والإعدادات وبيانات الشركة. لا تشمل بيانات الدخول أو إعدادات Cloudinary.</p>
+                    <p class="backup-security-note"><i class="fas fa-lock" aria-hidden="true"></i> ملف النسخة غير مشفر؛ احفظه في مكان آمن ولا ترسله إلى أشخاص غير موثوقين.</p>
+                    <div class="backup-actions">
+                        <button class="primary-button backup-download-button" id="downloadBackupButton" type="button"><i class="fas fa-download" aria-hidden="true"></i> تنزيل نسخة احتياطية</button>
+                        <button class="backup-import-button" id="chooseBackupFileButton" type="button"><i class="fas fa-file-import" aria-hidden="true"></i> اختيار ملف للاستعادة</button>
+                    </div>
+                    <input id="backupImportFile" type="file" accept=".json,application/json" hidden>
+                    <div class="backup-import-preview" id="backupImportPreview" hidden>
+                        <strong id="backupImportSummaryTitle"></strong>
+                        <p id="backupImportSummary"></p>
+                        <p class="backup-merge-note">سيُدمج محتوى الملف: تُحدّث السجلات المتطابقة ويُضاف الجديد، ولن تُحذف بيانات الحساب الحالية.</p>
+                        <button class="primary-button backup-confirm-button" id="confirmBackupImportButton" type="button">تأكيد استيراد هذه النسخة</button>
+                    </div>
+                    <p class="backup-status" id="backupStatus" role="status" aria-live="polite"></p>
+                </section>
+            </section>
+        </section>
+    </div>
+
+    <div class="modal-backdrop settings-backdrop" id="categorySettingsModal" hidden>
+        <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="categorySettingsModalTitle">
+            <button class="close-button" data-close-modal="categorySettingsModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">إعدادات التطبيق</p>
+            <h2 id="categorySettingsModalTitle">الفئات</h2>
+            <button class="primary-button category-feature-toggle" id="toggleCategoriesButton" type="button" aria-pressed="true">إلغاء تفعيل الفئات</button>
+            <p class="form-error category-settings-status" id="categorySettingsStatus" role="status" aria-live="polite"></p>
+            <section class="settings-section" id="categorySettingsPanel">
+                <div id="categoryManagementContent">
+                    <div class="settings-tabs category-settings-tabs" role="tablist" aria-label="أقسام الفئات">
+                        <button class="settings-tab active" id="manageCategoriesTab" type="button" role="tab" aria-selected="true" aria-controls="manageCategoriesPanel" data-category-tab="manageCategoriesPanel" tabindex="0"><i class="fas fa-tags" aria-hidden="true"></i> إضافة وإدارة الفئات</button>
+                        <button class="settings-tab" id="assignCategoryProductsTab" type="button" role="tab" aria-selected="false" aria-controls="assignCategoryProductsPanel" data-category-tab="assignCategoryProductsPanel" tabindex="-1"><i class="fas fa-boxes-stacked" aria-hidden="true"></i> إضافة منتجات إلى فئة</button>
+                    </div>
+                    <section class="category-settings-panel" id="assignCategoryProductsPanel" role="tabpanel" aria-labelledby="assignCategoryProductsTab" hidden>
+                        <div class="category-assignment">
+                            <label for="manageCategorySelect">الفئة المحددة</label>
+                            <select id="manageCategorySelect"><option value="">اختر فئة</option></select>
+                            <input id="manageProductSearch" type="text" inputmode="search" placeholder="ابحث عن منتج" autocomplete="off" aria-label="البحث في المنتجات المتاحة للفئة">
+                            <div id="manageProductsChecklist" class="category-products-checklist"></div>
+                            <button class="primary-button" id="saveCategoryProducts" type="button">حفظ منتجات الفئة</button>
+                            <p class="form-error" id="categoryManageError" role="alert"></p>
+                        </div>
+                    </section>
+                    <section class="category-settings-panel" id="manageCategoriesPanel" role="tabpanel" aria-labelledby="manageCategoriesTab">
+                        <div class="settings-section-heading">
+                            <h3 id="categorySettingsTitle">إضافة وإدارة الفئات</h3>
+                            <button class="primary-button settings-add-category" id="addCategoryButton" type="button">+ إضافة فئة</button>
+                        </div>
+                        <div id="adminCategoriesList" class="admin-categories-list" aria-live="polite"></div>
+                    </section>
+                </div>
+            </section>
+        </section>
+    </div>
+
+    <div class="modal-backdrop settings-backdrop" id="currencySettingsModal" hidden>
+        <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="currencySettingsModalTitle">
+            <button class="close-button" data-close-modal="currencySettingsModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">إعدادات التطبيق</p>
+            <h2 id="currencySettingsModalTitle">العملة</h2>
+            <section class="settings-section currency-settings" id="currencySettingsPanel">
+                <h3><i class="fas fa-coins" aria-hidden="true"></i> إعدادات العملة</h3>
+                <p class="input-hint">تُحفظ الأسعار داخليًا بالدولار، ويجري تحويلها عند اختيار العملة الثانوية.</p>
+                <div class="settings-tabs currency-settings-tabs" role="tablist" aria-label="أقسام إعدادات العملة">
+                    <button class="settings-tab active" id="currencySecondaryTab" type="button" role="tab" aria-selected="true" aria-controls="currencySecondaryPanel" data-currency-tab="currencySecondaryPanel"><i class="fas fa-coins" aria-hidden="true"></i> العملة الثانوية</button>
+                    <button class="settings-tab" id="currencyDisplayTab" type="button" role="tab" aria-selected="false" aria-controls="currencyDisplayPanel" data-currency-tab="currencyDisplayPanel" tabindex="-1" hidden><i class="fas fa-eye" aria-hidden="true"></i> عرض الأسعار</button>
+                    <button class="settings-tab" id="secondSalePriceTab" type="button" role="tab" aria-selected="false" aria-controls="secondSalePricePanel" data-currency-tab="secondSalePricePanel" tabindex="-1"><i class="fas fa-tags" aria-hidden="true"></i> سعر إضافي</button>
+                </div>
+                <section class="currency-settings-panel" id="currencySecondaryPanel" role="tabpanel" aria-labelledby="currencySecondaryTab">
+                    <label class="currency-secondary-toggle" for="secondaryCurrencyEnabled">
+                        <input id="secondaryCurrencyEnabled" type="checkbox">
+                        <span><strong>تفعيل العملة الثانوية</strong><small>إظهار إمكانية التبديل بين الدولار والعملة الثانوية</small></span>
+                    </label>
+                    <div class="currency-feature-settings" id="secondaryCurrencySettings" hidden>
+                        <h4>إعدادات العملة الثانوية</h4>
+                        <div class="currency-settings-fields">
+                            <div>
+                                <label for="secondaryCurrencyName">اسم العملة الثانوية</label>
+                                <input id="secondaryCurrencyName" type="text" maxlength="24" autocomplete="off" placeholder="مثال: ل.س">
+                            </div>
+                            <div>
+                                <label for="currencyExchangeRate">سعر الصرف</label>
+                                <input id="currencyExchangeRate" type="number" min="0.000001" step="any" inputmode="decimal" autocomplete="off">
+                            </div>
+                        </div>
+                        <h4>العملة الافتراضية عند إضافة منتج</h4>
+                        <div class="currency-default-fields">
+                            <div><label for="defaultPurchaseCurrency">سعر الشراء</label><select id="defaultPurchaseCurrency" data-default-currency="purchase"><option value="primary">الدولار ($)</option><option value="secondary">العملة الثانوية</option></select></div>
+                            <div><label for="defaultSaleCurrency">سعر البيع</label><select id="defaultSaleCurrency" data-default-currency="sale"><option value="primary">الدولار ($)</option><option value="secondary">العملة الثانوية</option></select></div>
+                        </div>
+                    </div>
+                </section>
+                <section class="currency-settings-panel" id="secondSalePricePanel" role="tabpanel" aria-labelledby="secondSalePriceTab" hidden>
+                    <label class="currency-secondary-toggle" for="secondSalePriceEnabled">
+                        <input id="secondSalePriceEnabled" type="checkbox">
+                        <span><strong>تفعيل سعر بيع إضافي</strong><small>إضافة سعر بديل للبيع وفق إعداداتك</small></span>
+                    </label>
+                    <div class="currency-feature-settings" id="secondSalePriceSettings" hidden>
+                        <h4>إعدادات سعر البيع الإضافي</h4>
+                        <div class="currency-settings-fields second-sale-settings">
+                            <div>
+                                <label for="secondSalePriceName">اسم السعر الإضافي</label>
+                                <input id="secondSalePriceName" type="text" maxlength="32" autocomplete="off" placeholder="مثال: سعر الميكانيكي">
+                            </div>
+                            <div>
+                                <label for="secondSalePriceMode">طريقة تحديده</label>
+                                <select id="secondSalePriceMode">
+                                    <option value="manual">إدخال يدوي لكل منتج</option>
+                                    <option value="decrease">خصم من سعر البيع بنسبة</option>
+                                    <option value="increase">زيادة عن سعر البيع بنسبة</option>
+                                </select>
+                            </div>
+                            <div id="secondSalePricePercentField">
+                                <label for="secondSalePricePercent">النسبة المئوية</label>
+                                <input id="secondSalePricePercent" type="number" min="0.01" step="any" inputmode="decimal" autocomplete="off" placeholder="أدخل النسبة">
+                                <small class="input-hint">تُحسب من سعر البيع الأساسي لكل منتج.</small>
+                            </div>
+                        </div>
+                        <div class="second-sale-price-example" id="secondSalePriceExample" aria-live="polite">
+                            <strong class="second-sale-price-example-title">مثال تفاعلي</strong>
+                            <div class="second-sale-price-example-flow">
+                                <span class="second-sale-price-example-value">
+                                    <small>سعر البيع الأساسي</small>
+                                    <strong>1 $</strong>
+                                </span>
+                                <span class="second-sale-price-example-mode" id="secondSalePriceExampleMode"></span>
+                                <span class="second-sale-price-example-value second-sale-price-example-result">
+                                    <small id="secondSalePriceExampleResultLabel">سعر البيع الثاني</small>
+                                    <strong id="secondSalePriceExampleResult"></strong>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <section class="currency-settings-panel" id="currencyDisplayPanel" role="tabpanel" aria-labelledby="currencyDisplayTab" hidden>
+                    <h4>عملة العرض الافتراضية للأسعار</h4>
+                    <div class="currency-display-fields">
+                        <label for="defaultPriceDisplayCurrency">عرض الأسعار بـ</label>
+                        <select id="defaultPriceDisplayCurrency">
+                            <option value="both">الأساسية والثانوية معًا</option>
+                            <option value="primary">العملة الأساسية ($)</option>
+                            <option value="secondary">العملة الثانوية</option>
+                        </select>
+                        <small class="input-hint">عند تفعيل العملة الثانوية، يكون العرض بالعملتين افتراضيًا. وتُحوّل مبالغ سجل المبيعات بسعر الصرف وقت تسجيل كل عملية.</small>
+                    </div>
+                </section>
+                <button class="primary-button" id="saveCurrencySettings" type="button">حفظ إعدادات العملة</button>
+                <p class="form-error" id="currencySettingsStatus" role="status" aria-live="polite"></p>
+            </section>
+        </section>
+    </div>
+
+    <div class="modal-backdrop category-create-backdrop" id="categoryCreateModal" hidden>
+        <section class="modal category-create-modal" role="dialog" aria-modal="true" aria-labelledby="categoryCreateTitle">
+            <button class="close-button" data-close-modal="categoryCreateModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">الفئات</p>
+            <h2 id="categoryCreateTitle">إضافة فئة</h2>
+            <label for="newCategoryName">اسم الفئة</label>
+            <input id="newCategoryName" type="text" maxlength="100" autocomplete="off" placeholder="اسم الفئة">
+            <label for="newCategoryProductSearch">اختيار منتجات (اختياري)</label>
+            <input id="newCategoryProductSearch" type="text" inputmode="search" placeholder="ابحث عن منتج" autocomplete="off">
+            <div id="newCategoryProductsChecklist" class="category-products-checklist"></div>
+            <button class="primary-button" id="saveNewCategory" type="button">إضافة الفئة</button>
+            <p class="form-error" id="categoryCreateError" role="alert"></p>
+        </section>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+    <button class="back-to-top" id="backToTop" type="button" aria-label="العودة إلى أعلى المنتجات">↑</button>
+    <button class="back-to-bottom" id="backToBottom" type="button" aria-label="الانتقال إلى أسفل المنتجات">↓</button>
+    <div class="custom-scrollbar" id="customScrollbar" role="scrollbar" aria-label="شريط تمرير الصفحة" aria-controls="appShell" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+        <div class="custom-scrollbar-thumb" id="customScrollbarThumb"></div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="js/firebase-config.js?v=offline-guest-launch-2"></script>
+    <script src="js/guest-local-store.js?v=backup-guest-storage-1"></script>
+    <script src="js/firestore-online-writes.js?v=offline-readonly-2"></script>
+    <script src="js/mob-admin-helpers.js?v=single-user-audit-1"></script>
+    <script src="js/user-backup-helpers.js?v=backup-summary-count-3"></script>
+    <script src="js/pricingHelpers.js?v=pricing-helper-cleanup-1"></script>
+    <script src="js/invoice-renderer.js?v=invoice-number-no-prefix-1"></script>
+    <script src="js/mob-admin.js?v=offline-guest-launch-2"></script>
+    <script src="js/balance-verification.js?v=cash-reconciliation-help-1"></script>
+</body>
+</html>
