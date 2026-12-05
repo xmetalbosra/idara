@@ -128,6 +128,8 @@
     var inventorySort = 'alphabetical';
     var productFilter = 'available';
     var dataLoaded = false;
+    var dataLoadPromise = null;
+    var dataLoadGeneration = 0;
     var listenersStarted = false;
     var lastSyncAt = 0;
     var lastCacheSavedAt = 0;
@@ -397,6 +399,9 @@
     function isCurrentAuthUser(uid) {
         return Boolean(auth && auth.currentUser && auth.currentUser.uid === uid);
     }
+    function isCurrentDataLoad(uid, generation) {
+        return generation === dataLoadGeneration && storageScopeUid === uid && isCurrentAuthUser(uid);
+    }
     function setUserStorageScope(uid) {
         var nextUid = String(uid || '');
         if (storageScopeUid === nextUid) return;
@@ -460,6 +465,8 @@
         listenersStarted = false;
     }
     function resetUserDataState() {
+        dataLoadGeneration += 1;
+        dataLoadPromise = null;
         stopLiveListeners();
         clearProductImageObjectUrls();
         pendingSyncRevisionIncrements = Object.create(null);
@@ -1421,6 +1428,17 @@
             });
         });
         await Promise.all(imageReads);
+    }
+
+    function hydrateProductImagesInBackground(productItems, uid) {
+        hydrateLocalProductImages(productItems, uid).then(function () {
+            if (!isCurrentAuthUser(uid) || items !== productItems) return;
+            renderProducts();
+            renderInvoiceProductChoices();
+            saveCache();
+        }).catch(function (error) {
+            console.error('Unable to hydrate cached product images:', error);
+        });
     }
 
     async function hydrateLocalImageMetadata(value, uid) {
@@ -3599,7 +3617,7 @@
         clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
     }
 
-    function setOfflineReadOnlyMode(offline) {
+    function setOfflineReadOnlyMode(offline, messageOverride) {
         offlineReadOnlyMode = Boolean(offline);
         var banner = $('offlineReadonlyBanner');
         if (!banner) return;
@@ -3608,9 +3626,9 @@
         banner.hidden = !show;
         if (show) {
             var message = $('offlineReadonlyMessage');
-            if (message) message.textContent = navigator.onLine === false
+            if (message) message.textContent = messageOverride || (navigator.onLine === false
                 ? 'لا يوجد اتصال بالإنترنت.'
-                : 'تعذر التحقق من الاتصال؛ البيانات للقراءة فقط.';
+                : 'تعذر التحقق من الاتصال؛ البيانات للقراءة فقط.');
             var time = $('offlineLastSyncTime');
             var timestamp = lastSyncAt || lastCacheSavedAt;
             if (time) time.textContent = timestamp
@@ -4098,24 +4116,25 @@
         });
     }
 
-    async function restoreCache() {
-        if (!storageScopeUid) return false;
+    async function restoreCache(uid, generation) {
+        if (!uid || !isCurrentDataLoad(uid, generation)) return false;
         if (isGuestTrialUser()) return false;
         try {
-            var cached = await window.XMetalGuestLocalStore.getLocalState(storageScopeUid, localStateKey('pos-cache', storageScopeUid));
+            var cached = await window.XMetalGuestLocalStore.getLocalState(uid, localStateKey('pos-cache', uid));
+            if (!isCurrentDataLoad(uid, generation)) return false;
             if (!cached) {
                 var legacyCache = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
                 if (legacyCache) {
                     cached = legacyCache;
-                    await window.XMetalGuestLocalStore.setLocalState(storageScopeUid, localStateKey('pos-cache', storageScopeUid), cached);
+                    await window.XMetalGuestLocalStore.setLocalState(uid, localStateKey('pos-cache', uid), cached);
+                    if (!isCurrentDataLoad(uid, generation)) return false;
                     localStorage.removeItem(CACHE_KEY);
                     localStorage.removeItem(CACHE_KEY + ':scrollY');
                 }
             }
             if (!cached) return false;
-            if (cached.uid && cached.uid !== storageScopeUid) return false;
+            if (cached.uid && cached.uid !== uid) return false;
             if (Array.isArray(cached.items)) items = cached.items;
-            await hydrateLocalProductImages(items, storageScopeUid);
             if (cached.salesInvoiceDetails && typeof cached.salesInvoiceDetails === 'object') {
                 salesInvoiceDetailsCache = Object.assign(Object.create(null), cached.salesInvoiceDetails);
             }
@@ -4143,6 +4162,7 @@
             lastSyncAt = Number(cached.serverSyncedAt) || 0;
             var savedScroll = Number(cached.scrollY);
             if (Number.isFinite(savedScroll)) setTimeout(function () { window.scrollTo(0, savedScroll); }, 0);
+            if (Array.isArray(cached.items)) hydrateProductImagesInBackground(items, uid);
             return Boolean(cached.version >= 2 || items.length > 0 || sales.length > 0 ||
                 categories.length > 0 || typeof cached.categoriesEnabled === 'boolean');
         } catch (error) {
@@ -4221,8 +4241,8 @@
         return ['categories', 'categorySettings', 'currencySettings', 'items', 'profile', 'sales', 'stats'];
     }
 
-    async function loadCachedFirestoreData() {
-        if (!db || !auth || !auth.currentUser || !auth.currentUser.uid) return;
+    async function loadCachedFirestoreData(uid, generation) {
+        if (!db || !uid || !isCurrentDataLoad(uid, generation)) return false;
         var cacheOptions = { source: 'cache' };
         var requests = [
             userCollection('items').get(cacheOptions),
@@ -4231,18 +4251,19 @@
             userCollection('currencySettings').doc('settings').get(cacheOptions)
         ];
         var results = await Promise.all(requests);
+        if (!isCurrentDataLoad(uid, generation)) return false;
         items = results[0].docs.map(function (document) { return itemFromDocument(document.id, document.data() || {}); }).filter(Boolean);
-        await hydrateLocalProductImages(items, auth.currentUser.uid);
         categories = results[1].docs.map(function (document) { return normalizeCategoryData(document.id, document.data() || {}); }).filter(Boolean);
         categoriesLoaded = true;
         productsLoaded = true;
         var categorySettings = results[2].exists ? results[2].data() || {} : {};
         categoriesEnabled = categorySettings.enabled === true;
         if (results[3].exists) currency = normalizeCurrencySettings(results[3].data() || {});
-        lastSyncAt = Date.now();
         renderProducts();
         renderCurrencySettings();
         saveCache();
+        hydrateProductImagesInBackground(items, uid);
+        return true;
     }
 
     async function refreshPrimaryData(forceRefresh) {
@@ -4299,7 +4320,7 @@
                     renderCurrencySettings();
                 }
             });
-            if (collectionsToRefresh.indexOf('items') !== -1) await hydrateLocalProductImages(items, syncUid);
+            if (collectionsToRefresh.indexOf('items') !== -1) hydrateProductImagesInBackground(items, syncUid);
             if (collectionsToRefresh.indexOf('stats') !== -1) {
                 inventoryMonthReports = Object.create(null);
                 salesHistoryStale = true;
@@ -4391,18 +4412,21 @@
         });
     }
 
-    async function loadSavedUiState() {
-        if (!storageScopeUid) {
+    async function loadSavedUiState(uid, generation) {
+        if (!uid || !isCurrentDataLoad(uid, generation)) {
             pendingUiState = null;
             return;
         }
         try {
-            pendingUiState = await window.XMetalGuestLocalStore.getLocalState(storageScopeUid, localStateKey('ui-state', storageScopeUid));
+            var savedState = await window.XMetalGuestLocalStore.getLocalState(uid, localStateKey('ui-state', uid));
+            if (!isCurrentDataLoad(uid, generation)) return;
+            pendingUiState = savedState;
             if (!pendingUiState && !isGuestTrialUser()) {
                 var legacyState = JSON.parse(localStorage.getItem(UI_STATE_KEY) || 'null');
                 if (legacyState) {
                     pendingUiState = legacyState;
-                    await window.XMetalGuestLocalStore.setLocalState(storageScopeUid, localStateKey('ui-state', storageScopeUid), legacyState);
+                    await window.XMetalGuestLocalStore.setLocalState(uid, localStateKey('ui-state', uid), legacyState);
+                    if (!isCurrentDataLoad(uid, generation)) return;
                     localStorage.removeItem(UI_STATE_KEY);
                 }
             }
@@ -8329,52 +8353,74 @@
         } catch (error) { notify(error.message || 'تعذر إلغاء البيع'); }
     }
 
+    function startBackgroundAccountRefresh(user, forceRefresh) {
+        if (!user || user.isAnonymous || approvedAuthUid !== user.uid ||
+            offlineReadOnlyMode || navigator.onLine === false) return;
+        var refreshUid = user.uid;
+        refreshPrimaryData(Boolean(forceRefresh)).then(function () {
+            if (!isCurrentAuthUser(refreshUid) || approvedAuthUid !== refreshUid) return;
+            if (!$('historyModal').hidden && activeRecordsTab === 'sales' &&
+                (!salesHistoryLoaded || salesHistoryStale)) {
+                return loadSalesHistory(true);
+            }
+        }).catch(function (error) {
+            if (isCurrentAuthUser(refreshUid)) console.warn('Unable to synchronize account data in the background:', error);
+        });
+    }
+
     async function loadData() {
         if (dataLoaded) return;
+        if (dataLoadPromise) return dataLoadPromise;
         if (!auth || !auth.currentUser || !auth.currentUser.uid) return;
         var loadUid = auth.currentUser.uid;
-        dataLoaded = true;
-        try {
-            await discardLegacySalesQueue(loadUid);
-        } catch (queueCleanupError) {
-            console.error('Unable to remove a legacy offline sales queue:', queueCleanupError);
-        }
-        var hasCache = await restoreCache();
-        await loadSavedUiState();
-        sales = uniqueSales(sales.filter(function (sale) { return sale && sale.status !== 'cancelled'; }));
-        if (hasCache) { renderProducts(); renderHistory(); renderInvoiceProductChoices(); }
-        restoreUiState();
-        if (isGuestTrialUser()) {
-            await loadAccountProfile(auth.currentUser);
-            startLiveListeners();
-            if (!$('historyModal').hidden && activeRecordsTab === 'sales') await loadSalesHistory(true);
-            return;
-        }
-        stopLiveListeners();
-        try {
-            await loadAccountProfile(auth.currentUser, true);
-            if (navigator.onLine && !offlineReadOnlyMode) {
-                await refreshPrimaryData(!hasCache);
-            } else if (!hasCache) {
-                await loadCachedFirestoreData();
+        var loadGeneration = dataLoadGeneration;
+        var loadPromise = (async function () {
+            discardLegacySalesQueue(loadUid).catch(function (error) {
+                console.error('Unable to remove a legacy offline sales queue:', error);
+            });
+            var hasCache = await restoreCache(loadUid, loadGeneration);
+            if (!isCurrentDataLoad(loadUid, loadGeneration)) return;
+            await loadSavedUiState(loadUid, loadGeneration);
+            if (!isCurrentDataLoad(loadUid, loadGeneration)) return;
+            sales = uniqueSales(sales.filter(function (sale) { return sale && sale.status !== 'cancelled'; }));
+            if (hasCache) { renderProducts(); renderHistory(); renderInvoiceProductChoices(); }
+            restoreUiState();
+            if (isGuestTrialUser()) {
+                startLiveListeners();
+                dataLoaded = true;
+                hideSplash();
+                if (!$('historyModal').hidden && activeRecordsTab === 'sales') {
+                    loadSalesHistory(true).catch(function (error) {
+                        console.warn('Unable to restore guest sales history:', error);
+                    });
+                }
+                return;
             }
-            if (!isCurrentAuthUser(loadUid)) return;
+            if (!hasCache) {
+                try {
+                    await loadCachedFirestoreData(loadUid, loadGeneration);
+                } catch (cacheError) {
+                    if (isCurrentDataLoad(loadUid, loadGeneration)) {
+                        console.warn('Unable to load cached Firestore data:', cacheError);
+                    }
+                }
+            }
+            if (!isCurrentDataLoad(loadUid, loadGeneration)) return;
             renderProducts();
             renderHistory();
             renderInvoiceProductChoices();
             restoreUiState();
-            if (!$('historyModal').hidden && activeRecordsTab === 'sales' &&
-                (!salesHistoryLoaded || salesHistoryStale)) await loadSalesHistory(true);
+            dataLoaded = true;
+            hideSplash();
             saveCache();
-        } catch (error) {
-            console.warn('Unable to synchronize cached Firestore data:', error);
-            if (!hasCache && (!navigator.onLine || offlineReadOnlyMode)) {
-                try { await loadCachedFirestoreData(); }
-                catch (cacheError) { console.warn('Unable to load cached Firestore data:', cacheError); }
+        })();
+        dataLoadPromise = loadPromise;
+        try {
+            await loadPromise;
+        } finally {
+            if (dataLoadGeneration === loadGeneration && dataLoadPromise === loadPromise) {
+                dataLoadPromise = null;
             }
-            try { await loadAccountProfile(auth.currentUser, true); }
-            catch (profileError) { console.warn('Unable to restore the cached account profile:', profileError); }
-            if (!$('historyModal').hidden && activeRecordsTab === 'sales') await loadSalesHistory(true);
         }
     }
 
@@ -8383,13 +8429,9 @@
         var listenerUid = auth && auth.currentUser && auth.currentUser.uid;
         if (!listenerUid) return;
         listenersStarted = true;
-        var itemSnapshotRevision = 0;
-        liveListenerUnsubscribers.push(userCollection('items').onSnapshot(async function (snap) {
+        liveListenerUnsubscribers.push(userCollection('items').onSnapshot(function (snap) {
             if (!isCurrentAuthUser(listenerUid)) return;
-            var snapshotRevision = ++itemSnapshotRevision;
             var nextItems = snap.docs.map(function (doc) { return itemFromDocument(doc.id, doc.data() || {}); }).filter(Boolean);
-            await hydrateLocalProductImages(nextItems, listenerUid);
-            if (!isCurrentAuthUser(listenerUid) || snapshotRevision !== itemSnapshotRevision) return;
             var firstProductsSnapshot = !productsLoaded;
             productsLoaded = true;
             var changed = nextItems.length !== items.length || nextItems.some(function (next) {
@@ -8411,6 +8453,7 @@
                 if (!$('invoiceSaleModal').hidden) refreshInvoiceLineValidation();
                 saveCache();
             }
+            hydrateProductImagesInBackground(items, listenerUid);
             if (!snap.metadata || !snap.metadata.fromCache) lastSyncAt = Date.now();
         }));
         liveListenerUnsubscribers.push(userCollection('categories').onSnapshot(function (snap) {
@@ -10874,6 +10917,7 @@
                 $('invitationGateScreen').hidden = true;
                 setGuestTrialNoticeVisible(currentUser.isAnonymous);
                 $('appShell').hidden = false;
+                await loadData();
                 hideSplash();
                 maybeShowBackupReminder(currentUser);
                 return;
@@ -10884,8 +10928,8 @@
                 await persistPendingRegistrationProfile(currentUser);
                 $('invitationGateScreen').hidden = true;
                 $('appShell').hidden = false;
-                try { await refreshPrimaryData(false); }
-                catch (syncError) { console.warn('Unable to check for changed account data:', syncError); }
+                await loadData();
+                startBackgroundAccountRefresh(currentUser, false);
                 maybeShowBackupReminder(currentUser);
                 return;
             }
@@ -10901,6 +10945,7 @@
                 $('invitationGateScreen').hidden = true;
                 showSplash();
             }
+            var cachedBootPromise = null;
             try {
                 if (!db) {
                     throw new Error('قاعدة البيانات غير متاحة للتحقق من صلاحية الحساب.');
@@ -10908,6 +10953,25 @@
                 if (!currentUser.isAnonymous && window.firebaseDbPersistenceReady) {
                     var persistenceStatus = await window.firebaseDbPersistenceReady;
                     if (persistenceStatus && persistenceStatus.error) throw persistenceStatus.error;
+                }
+                if (!currentUser.isAnonymous && navigator.onLine && approvedAuthUid !== currentUser.uid) {
+                    var hasCachedApproval = false;
+                    try {
+                        hasCachedApproval = await readOfflineApproval(currentUser.uid);
+                    } catch (approvalReadError) {
+                        console.warn('Unable to read cached account approval:', approvalReadError);
+                    }
+                    if (hasCachedApproval && gateGeneration === authGateGeneration &&
+                        isCurrentAuthUser(currentUser.uid)) {
+                        approvedAuthUid = currentUser.uid;
+                        setOfflineReadOnlyMode(true, 'جارٍ التحقق من الحساب؛ البيانات للقراءة فقط مؤقتًا.');
+                        $('invitationGateScreen').hidden = true;
+                        $('appShell').hidden = false;
+                        setGuestTrialNoticeVisible(false);
+                        cachedBootPromise = loadData().catch(function (cacheBootError) {
+                            console.error('Unable to restore the cached account view:', cacheBootError);
+                        });
+                    }
                 }
                 var accountStatus = 'pending';
                 var accountVerifiedOnline = false;
@@ -10938,8 +11002,16 @@
                 if (gateGeneration !== authGateGeneration || !isCurrentAuthUser(currentUser.uid)) return;
                 if (accountStatus !== 'approved') {
                     clearAuthReconnectRetry();
+                    if (approvedAuthUid === currentUser.uid) {
+                        resetUserDataState();
+                        setOfflineReadOnlyMode(false);
+                    }
                     approvedAuthUid = null;
-                    await clearOfflineApproval(currentUser.uid);
+                    try {
+                        await clearOfflineApproval(currentUser.uid);
+                    } catch (approvalClearError) {
+                        console.error('Unable to clear cached approval after account access was denied:', approvalClearError);
+                    }
                     setGuestTrialNoticeVisible(false);
                     showInvitationGate(
                         accountStatus === 'revoked'
@@ -10970,8 +11042,11 @@
                 setGuestTrialNoticeVisible(currentUser.isAnonymous);
                 $('appShell').hidden = false;
                 if (gateGeneration === authGateGeneration && isCurrentAuthUser(currentUser.uid) && approvedAuthUid === currentUser.uid) {
-                    if (dataLoaded) await refreshPrimaryData(false);
-                    else await loadData();
+                    if (cachedBootPromise) await cachedBootPromise;
+                    await loadData();
+                    if (gateGeneration === authGateGeneration && isCurrentAuthUser(currentUser.uid) && approvedAuthUid === currentUser.uid) {
+                        startBackgroundAccountRefresh(currentUser, false);
+                    }
                     maybeShowBackupReminder(currentUser);
                 }
             } catch (error) {
@@ -10995,6 +11070,10 @@
                     } catch (offlineCacheError) {
                         console.error('Unable to verify cached account access:', offlineCacheError);
                     }
+                }
+                if (approvedAuthUid === currentUser.uid) {
+                    resetUserDataState();
+                    setOfflineReadOnlyMode(false);
                 }
                 approvedAuthUid = null;
                 setGuestTrialNoticeVisible(false);
