@@ -83,8 +83,29 @@
         ? document.documentElement.dataset.themePreference
         : 'system';
     var systemThemeMediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    var purchaseOrderHelpers = window.IdaraPurchaseOrderHelpers;
+    var purchaseOrderRenderer = window.IdaraPurchaseOrderRenderer;
     var currentTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
     var items = [];
+    var purchaseOrderId = '';
+    var purchaseOrderNumber = '';
+    var purchaseOrderCreatedAt = 0;
+    var purchaseOrderLines = [];
+    var purchaseOrderHistory = [];
+    var purchaseOrderProductSortMode = 'stock-asc';
+    var purchaseOrderSupplierName = '';
+    var purchaseOrderCurrencyMode = 'primary';
+    var purchaseOrderExchangeRate = 1;
+    var purchaseOrderSecondaryCurrencyName = '';
+    var purchaseOrderDirty = false;
+    var purchaseOrderSaving = false;
+    var purchaseOrderExporting = false;
+    var purchaseOrderHistoryGeneration = 0;
+    var purchaseOrderAccountGeneration = 0;
+    var purchaseOrderHistoryLastDoc = null;
+    var purchaseOrderHistoryHasMore = true;
+    var purchaseOrderHistoryLoading = false;
+    var purchaseOrderHistoryUid = '';
     var categories = [];
     var categoriesLoaded = false;
     var categoriesEnabled = false;
@@ -486,6 +507,24 @@
         productsLoaded = false;
         activeProductCategoryId = '';
         sales = [];
+        purchaseOrderHistoryGeneration += 1;
+        purchaseOrderAccountGeneration += 1;
+        purchaseOrderHistoryLastDoc = null;
+        purchaseOrderHistoryHasMore = true;
+        purchaseOrderHistoryLoading = false;
+        purchaseOrderHistoryUid = '';
+        purchaseOrderId = '';
+        purchaseOrderNumber = '';
+        purchaseOrderCreatedAt = 0;
+        purchaseOrderLines = [];
+        purchaseOrderHistory = [];
+        purchaseOrderSupplierName = '';
+        purchaseOrderCurrencyMode = 'primary';
+        purchaseOrderExchangeRate = 1;
+        purchaseOrderSecondaryCurrencyName = '';
+        purchaseOrderDirty = false;
+        purchaseOrderSaving = false;
+        purchaseOrderExporting = false;
         inventoryMonthReports = Object.create(null);
         inventoryArchiveMonthKeys = [];
         currency = Object.assign({}, DEFAULT_CURRENCY);
@@ -4352,7 +4391,7 @@
     function captureUiState() {
         var values = {};
         document.querySelectorAll('input[id], textarea[id], select[id]').forEach(function (field) {
-            if (field.id === 'productSearch' || field.type === 'password' || field.type === 'file' || field.closest('#loginScreen') || field.closest('#accountModal') || field.closest('#bulkProductForm')) return;
+            if (field.id === 'productSearch' || field.type === 'password' || field.type === 'file' || field.closest('#loginScreen') || field.closest('#accountModal') || field.closest('#bulkProductForm') || field.closest('#purchaseOrderModal')) return;
             values[field.id] = { value: field.value, checked: field.checked };
         });
         var modals = {};
@@ -4625,6 +4664,11 @@
         document.body.style.overflow = 'hidden';
     }
     function closeModal(id) {
+        if (id === 'purchaseOrderModal' && (purchaseOrderSaving || purchaseOrderExporting)) return false;
+        if (id === 'purchaseOrderModal' && purchaseOrderDirty && !purchaseOrderSaving) {
+            if (!window.confirm('توجد تغييرات غير محفوظة في طلب الشراء. هل تريد الخروج دون حفظ؟')) return false;
+            purchaseOrderDirty = false;
+        }
         if (id === 'currencySettingsModal') {
             if ($('saveCurrencySettings').disabled) return false;
             if (currencySettingsHaveUnsavedChanges()) {
@@ -8368,6 +8412,746 @@
         });
     }
 
+    function purchaseOrderSetFeedback(message, type) {
+        var feedback = $('purchaseOrderFeedback');
+        feedback.textContent = message || '';
+        feedback.classList.toggle('is-error', type === 'error');
+        feedback.classList.toggle('is-success', type === 'success');
+    }
+
+    function purchaseOrderSetHistoryStatus(message, isError) {
+        var status = $('purchaseOrderHistoryStatus');
+        status.textContent = message || '';
+        status.classList.toggle('is-error', Boolean(isError));
+    }
+
+    function purchaseOrderDate(timestamp) {
+        var value = timestampValue(timestamp);
+        if (!Number.isFinite(value) || value <= 0) return 'غير محدد';
+        return new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: SYSTEM_TIME_ZONE
+        }).format(new Date(value));
+    }
+
+    function purchaseOrderNumberFor(id, timestamp) {
+        var date = new Date(timestamp);
+        var dateCode = String(date.getFullYear()) +
+            String(date.getMonth() + 1).padStart(2, '0') +
+            String(date.getDate()).padStart(2, '0');
+        return 'PO-' + dateCode + '-' + String(id);
+    }
+
+    function purchaseOrderFormatAmount(amount, rate, secondaryName, displayModeOverride) {
+        var value = Number(amount) || 0;
+        var exchangeRate = Number(rate);
+        if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) exchangeRate = Number(currency.exchangeRate) || 1;
+        var displayMode = displayModeOverride || (secondaryCurrencyEnabled() ? currency.defaultPriceDisplayCurrency : 'primary');
+        var converted = price(value * exchangeRate);
+        var secondaryLabel = secondaryName || secondaryCurrencyName();
+        if (displayMode === 'secondary') return converted + ' ' + secondaryLabel;
+        if (displayMode === 'both') return price(value) + ' $ / ' + converted + ' ' + secondaryLabel;
+        return price(value) + ' $';
+    }
+
+    function purchaseOrderPriceCurrency(mode) {
+        return mode === 'secondary'
+            ? purchaseOrderSecondaryCurrencyName || secondaryCurrencyName()
+            : '$';
+    }
+
+    function purchaseOrderPriceInputValue(line) {
+        if (line.unitPrice === null || line.unitPrice === undefined) return '';
+        var entered = purchaseOrderHelpers.finiteNumber(line.unitPriceInput);
+        if (entered !== null) return String(entered);
+        var rate = Number(line.unitPriceExchangeRate || purchaseOrderExchangeRate);
+        if (!Number.isFinite(rate) || rate <= 0) rate = 1;
+        return String(line.priceCurrencyMode === 'secondary' ? line.unitPrice * rate : line.unitPrice);
+    }
+
+    function purchaseOrderMetricMarkup(label, value, className) {
+        return '<div class="purchase-order-summary-card ' + (className || '') + '"><span>' + esc(label) +
+            '</span><strong>' + esc(value) + '</strong></div>';
+    }
+
+    function renderPurchaseOrderSummary() {
+        var summary;
+        try {
+            summary = purchaseOrderHelpers.summarize(purchaseOrderLines);
+        } catch (error) {
+            console.error('Unable to calculate purchase order totals:', error);
+            purchaseOrderSetFeedback(error.message || 'تعذر حساب إجماليات الطلبية.', 'error');
+            return;
+        }
+        var amount = function (value) {
+            return purchaseOrderFormatAmount(value, purchaseOrderExchangeRate, purchaseOrderSecondaryCurrencyName);
+        };
+        var total = summary.pricingComplete ? amount(summary.knownTotal) : 'أكمل أسعار الأصناف';
+        var html =
+            purchaseOrderMetricMarkup('إجمالي عدد الأصناف', money(summary.itemCount)) +
+            purchaseOrderMetricMarkup('إجمالي عدد القطع', money(summary.quantity)) +
+            purchaseOrderMetricMarkup('إجمالي قيمة الشراء المتوقعة', total, 'is-total');
+        $('purchaseOrderSummary').innerHTML = html;
+        $('purchaseOrderUnpricedWarning').hidden = summary.pricingComplete || !summary.itemCount;
+        $('purchaseOrderUnpricedWarning').textContent = summary.pricingComplete
+            ? ''
+            : 'أدخل سعر شراء لكل صنف لإكمال الإجمالي وحفظ الطلبية.';
+    }
+
+    function renderPurchaseOrderLines() {
+        var lines = purchaseOrderLines;
+        $('purchaseOrderLinesEmpty').hidden = lines.length > 0;
+        $('purchaseOrderLines').innerHTML = lines.map(function (line, index) {
+            var lineName = esc(line.productName || 'منتج');
+            var hasCommercialCode = line.productCode &&
+                (!line.productId || String(line.productCode) !== String(line.productId));
+            var code = line.registered && hasCommercialCode
+                ? '<small>الرمز: <bdi dir="auto">' + esc(line.productCode) + '</bdi></small>'
+                : '';
+            var unitPriceInput = purchaseOrderPriceInputValue(line);
+            var unitPrice = line.unitPrice === null || line.unitPrice === undefined
+                ? 'سعر الشراء مطلوب لإكمال الإجمالي'
+                : 'إجمالي السطر: ' + purchaseOrderFormatAmount(line.lineTotal, purchaseOrderExchangeRate, purchaseOrderSecondaryCurrencyName);
+            var totalClass = line.unitPrice === null || line.unitPrice === undefined ? ' is-unpriced' : '';
+            return '<article class="purchase-order-line' + (line.registered ? '' : ' is-unregistered') + '">' +
+                '<div class="purchase-order-line-heading"><div class="purchase-order-line-title"><span class="purchase-order-line-badge">' +
+                (line.registered ? 'مسجل' : 'غير مسجل') + '</span><strong>' + lineName + '</strong>' + code + '</div>' +
+                '<button class="purchase-order-line-remove" type="button" data-remove-purchase-line="' + index + '" aria-label="حذف ' + lineName + ' من الطلبية"><i class="fas fa-trash" aria-hidden="true"></i></button></div>' +
+                '<div class="purchase-order-line-fields">' +
+                '<label>الكمية المطلوبة<input type="number" min="0.01" step="0.01" inputmode="decimal" data-purchase-line-quantity="' + index + '" value="' +
+                esc(line.quantityInput === undefined ? line.quantity : line.quantityInput) + '" aria-invalid="' + (line.quantityInputInvalid ? 'true' : 'false') + '"></label>' +
+                '<label>سعر الشراء للوحدة (' + esc(purchaseOrderPriceCurrency(line.priceCurrencyMode)) + ')<input type="number" min="0" step="any" inputmode="decimal" required data-purchase-line-price="' + index + '" value="' +
+                esc(unitPriceInput) + '" placeholder="أدخل السعر" aria-invalid="' + (line.priceInputInvalid || line.priceRequiredMissing ? 'true' : 'false') + '"></label>' +
+                '<p class="purchase-order-line-total' + totalClass + '" data-purchase-line-total="' + index + '">' + esc(unitPrice) + '</p>' +
+                '</div></article>';
+        }).join('');
+        renderPurchaseOrderSummary();
+    }
+
+    function purchaseOrderProductCode(item) {
+        var code = String(item && (item.code || item.sku || item.barcode || item.productCode) || '').trim();
+        return code && (!item || String(code) !== String(item.id)) ? code : '';
+    }
+
+    function setPurchaseOrderProductSort(mode) {
+        purchaseOrderProductSortMode = mode === 'stock-asc' || mode === 'stock-desc' ? mode : 'name-asc';
+        var labels = {
+            'name-asc': 'الترتيب: الاسم',
+            'stock-asc': 'الترتيب: الأقل كمية',
+            'stock-desc': 'الترتيب: الأكثر كمية'
+        };
+        $('purchaseOrderSortToggle').textContent = labels[purchaseOrderProductSortMode];
+        $('purchaseOrderSortOptions').hidden = true;
+        $('purchaseOrderSortToggle').setAttribute('aria-expanded', 'false');
+        renderPurchaseOrderProductResults();
+    }
+
+    function renderPurchaseOrderProductResults() {
+        var search = String($('purchaseOrderProductSearch').value || '').trim().toLocaleLowerCase();
+        var matching = items.filter(function (item) {
+            var code = purchaseOrderProductCode(item);
+            return !search || [item.name, code].some(function (value) {
+                return String(value || '').toLocaleLowerCase().indexOf(search) !== -1;
+            });
+        });
+        var results = purchaseOrderHelpers.sortProducts(matching, purchaseOrderProductSortMode).slice(0, 60);
+        $('purchaseOrderPickerStatus').textContent = matching.length > results.length
+            ? 'يعرض أول ' + results.length + ' منتج؛ استخدم البحث لتضييق النتائج.'
+            : matching.length
+                ? 'عدد المنتجات المطابقة: ' + matching.length
+                : '';
+        $('purchaseOrderProductResults').innerHTML = results.length
+            ? results.map(function (item) {
+                var stock = number(item.quantity) || 0;
+                var code = purchaseOrderProductCode(item);
+                return '<div class="purchase-order-product-result' + (stock <= 0 ? ' is-out-of-stock' : '') + '"><div><strong>' + esc(item.name || 'منتج') +
+                    '</strong><small>' + (code ? 'الرمز: <bdi dir="auto">' + esc(code) + '</bdi> · ' : '') +
+                    'المخزون: ' + esc(money(stock)) +
+                    '</small></div><button type="button" data-add-purchase-product="' + esc(item.id) + '">إضافة</button></div>';
+            }).join('')
+            : '<p class="purchase-order-results-empty">' + (search ? 'لا توجد منتجات مطابقة.' : 'لا توجد منتجات مسجلة في المخزون.') + '</p>';
+    }
+
+    function setPurchaseOrderTab(tab) {
+        $('purchaseOrderHistorySection').open = tab === 'history';
+    }
+
+    function markPurchaseOrderDirty() {
+        purchaseOrderDirty = true;
+        purchaseOrderSetFeedback('', '');
+    }
+
+    function startNewPurchaseOrder() {
+        if (purchaseOrderSaving || purchaseOrderExporting) return false;
+        if (purchaseOrderDirty && !window.confirm('ستُفقد التغييرات غير المحفوظة في الطلب الحالي. هل تريد بدء طلب جديد؟')) return false;
+        var currentUser = auth && auth.currentUser;
+        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
+            notify('سجّل الدخول إلى حساب مصرح به لإنشاء طلب شراء.');
+            return false;
+        }
+        var newReference = userCollection('purchaseOrders').doc();
+        purchaseOrderId = newReference.id;
+        purchaseOrderCreatedAt = Date.now();
+        purchaseOrderNumber = purchaseOrderNumberFor(purchaseOrderId, purchaseOrderCreatedAt);
+        purchaseOrderLines = [];
+        purchaseOrderSupplierName = '';
+        purchaseOrderCurrencyMode = defaultCurrencyMode('purchase');
+        purchaseOrderExchangeRate = Number(currency.exchangeRate);
+        if (!Number.isFinite(purchaseOrderExchangeRate) || purchaseOrderExchangeRate <= 0) purchaseOrderExchangeRate = 1;
+        purchaseOrderSecondaryCurrencyName = secondaryCurrencyName();
+        purchaseOrderDirty = false;
+        $('purchaseOrderSupplier').value = '';
+        $('purchaseOrderProductSearch').value = '';
+        $('purchaseOrderPickerPopover').hidden = true;
+        $('purchaseOrderPickerToggle').setAttribute('aria-expanded', 'false');
+        setPurchaseOrderProductSort('stock-asc');
+        $('purchaseOrderUnregisteredName').value = '';
+        $('purchaseOrderUnregisteredQuantity').value = '1';
+        $('purchaseOrderUnregisteredPrice').value = '';
+        $('purchaseOrderUnregisteredPrice').setAttribute('aria-invalid', 'false');
+        $('purchaseOrderUnregisteredForm').hidden = true;
+        $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
+        $('purchaseOrderNumber').textContent = purchaseOrderNumber + ' · ' + purchaseOrderDate(purchaseOrderCreatedAt);
+        $('purchaseOrderEditorHeading').textContent = 'طلب شراء جديد';
+        $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ طلبية الشراء';
+        $('purchaseOrderUnregisteredCurrency').textContent = purchaseOrderPriceCurrency(purchaseOrderCurrencyMode);
+        purchaseOrderSetFeedback('', '');
+        renderPurchaseOrderProductResults();
+        renderPurchaseOrderLines();
+        setPurchaseOrderTab('compose');
+        return true;
+    }
+
+    function openPurchaseOrder() {
+        var currentUser = auth && auth.currentUser;
+        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
+            notify('سجّل الدخول إلى حساب مصرح به لاستخدام طلبات الشراء.');
+            return;
+        }
+        if (!$('purchaseOrderModal').hidden) {
+            setPurchaseOrderTab('compose');
+            return;
+        }
+        if (!startNewPurchaseOrder()) return;
+        openModal('purchaseOrderModal');
+        $('purchaseOrderProductSearch').focus();
+    }
+
+    function purchaseOrderFromSnapshot(snapshot) {
+        var data = snapshot.data() || {};
+        var lines = Array.isArray(data.items) ? data.items.map(function (line) {
+            return purchaseOrderHelpers.normalizeLine(line);
+        }) : [];
+        return {
+            id: snapshot.id,
+            orderId: String(data.orderId || snapshot.id),
+            orderNumber: String(data.orderNumber || purchaseOrderNumberFor(snapshot.id, timestampValue(data.createdAt))),
+            createdAt: timestampValue(data.createdAt),
+            updatedAt: timestampValue(data.updatedAt),
+            supplierName: String(data.supplierName || ''),
+            items: lines,
+            summary: purchaseOrderHelpers.summarize(lines),
+            purchaseCurrencyMode: data.purchaseCurrencyMode === 'secondary' ? 'secondary' : 'primary',
+            exchangeRateAtCreation: Number(data.exchangeRateAtCreation) || 1,
+            secondaryCurrencyNameAtCreation: String(data.secondaryCurrencyNameAtCreation || '')
+        };
+    }
+
+    function renderPurchaseOrderHistory() {
+        var list = $('purchaseOrderHistoryList');
+        if (!purchaseOrderHistory.length) {
+            list.innerHTML = '<p class="purchase-order-results-empty">لا توجد طلبات شراء محفوظة بعد.</p>';
+            return;
+        }
+        list.innerHTML = purchaseOrderHistory.map(function (order) {
+            var summary = order.summary;
+            var missingPrices = summary.unpricedCount > 0;
+            return '<article class="purchase-order-history-card"><h4><bdi dir="ltr">' + esc(order.orderNumber) + '</bdi></h4>' +
+                '<div class="purchase-order-history-meta"><span>تاريخ الإنشاء: ' + esc(purchaseOrderDate(order.createdAt)) + '</span>' +
+                (order.supplierName ? '<span>المورد: ' + esc(order.supplierName) + '</span>' : '') + '</div>' +
+                '<div class="purchase-order-history-totals"><span>الأصناف: ' + esc(money(summary.itemCount)) +
+                '</span><span>القطع: ' + esc(money(summary.quantity)) + '</span><span>الإجمالي المعروف: ' +
+                esc(purchaseOrderFormatAmount(summary.knownTotal, order.exchangeRateAtCreation, order.secondaryCurrencyNameAtCreation)) +
+                '</span></div><span class="purchase-order-history-state' + (missingPrices ? ' is-unpriced' : '') + '">' +
+                (missingPrices ? 'تحتوي على منتجات غير مسعرة' : 'التسعير مكتمل') + '</span>' +
+                '<div class="purchase-order-history-actions"><button type="button" data-open-purchase-order="' + esc(order.id) + '">فتح وتعديل</button>' +
+                '<button type="button" class="is-delete" data-delete-purchase-order="' + esc(order.id) + '">حذف</button></div></article>';
+        }).join('');
+    }
+
+    async function loadPurchaseOrderHistory(reset) {
+        var currentUser = auth && auth.currentUser;
+        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) return;
+        if (purchaseOrderHistoryLoading) return;
+        if (purchaseOrderHistoryUid !== currentUser.uid) reset = true;
+        if (reset) {
+            purchaseOrderHistoryGeneration += 1;
+            purchaseOrderHistory = [];
+            purchaseOrderHistoryLastDoc = null;
+            purchaseOrderHistoryHasMore = true;
+            purchaseOrderHistoryUid = currentUser.uid;
+        } else if (!purchaseOrderHistoryHasMore) {
+            return;
+        }
+        var loadGeneration = purchaseOrderHistoryGeneration;
+        var loadUid = currentUser.uid;
+        purchaseOrderHistoryLoading = true;
+        var moreButton = $('purchaseOrderLoadMore');
+        if (moreButton) {
+            moreButton.hidden = !purchaseOrderHistory.length && reset;
+            moreButton.disabled = true;
+        }
+        purchaseOrderSetHistoryStatus(reset ? 'جارٍ تحميل سجل طلبات الشراء…' : 'جارٍ تحميل المزيد…', false);
+        try {
+            var query = userCollection('purchaseOrders').orderBy('createdAt', 'desc').limit(50);
+            if (!reset && purchaseOrderHistoryLastDoc) query = query.startAfter(purchaseOrderHistoryLastDoc);
+            var snapshot = await query.get();
+            if (loadGeneration !== purchaseOrderHistoryGeneration || !isCurrentAuthUser(loadUid) ||
+                approvedAuthUid !== loadUid) return;
+            var loadedOrders = snapshot.docs.map(purchaseOrderFromSnapshot);
+            purchaseOrderHistory = reset ? loadedOrders : purchaseOrderHistory.concat(loadedOrders);
+            purchaseOrderHistoryLastDoc = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : purchaseOrderHistoryLastDoc;
+            purchaseOrderHistoryHasMore = snapshot.docs.length === 50;
+            renderPurchaseOrderHistory();
+            if (!purchaseOrderHistory.length) purchaseOrderSetHistoryStatus('لا توجد طلبات شراء محفوظة بعد.', false);
+            else purchaseOrderSetHistoryStatus('طلبات معروضة: ' + purchaseOrderHistory.length +
+                (purchaseOrderHistoryHasMore ? ' · يمكنك تحميل المزيد.' : ''), false);
+        } catch (error) {
+            if (loadGeneration !== purchaseOrderHistoryGeneration || !isCurrentAuthUser(loadUid)) return;
+            console.error('Unable to load purchase order history:', error);
+            purchaseOrderSetHistoryStatus(error && error.message ? error.message : 'تعذر تحميل سجل طلبات الشراء.', true);
+        } finally {
+            if (loadGeneration === purchaseOrderHistoryGeneration) {
+                purchaseOrderHistoryLoading = false;
+                if (moreButton) {
+                    moreButton.hidden = !purchaseOrderHistoryHasMore || !purchaseOrderHistory.length;
+                    moreButton.disabled = false;
+                }
+            }
+        }
+    }
+
+    function openSavedPurchaseOrder(orderId) {
+        if (purchaseOrderSaving || purchaseOrderExporting) return;
+        var order = purchaseOrderHistory.find(function (entry) { return entry.id === orderId; });
+        if (!order) {
+            purchaseOrderSetHistoryStatus('لم يتم العثور على طلب الشراء المحدد. حدّث السجل وحاول مجددًا.', true);
+            return;
+        }
+        if (purchaseOrderDirty && !window.confirm('ستُفقد التغييرات غير المحفوظة في الطلب الحالي. هل تريد فتح الطلب المحدد؟')) return;
+        purchaseOrderId = order.id;
+        purchaseOrderNumber = order.orderNumber;
+        purchaseOrderCreatedAt = order.createdAt;
+        purchaseOrderLines = order.items.map(function (line) { return purchaseOrderHelpers.normalizeLine(line); });
+        purchaseOrderSupplierName = order.supplierName;
+        purchaseOrderCurrencyMode = order.purchaseCurrencyMode;
+        purchaseOrderExchangeRate = order.exchangeRateAtCreation;
+        purchaseOrderSecondaryCurrencyName = order.secondaryCurrencyNameAtCreation || secondaryCurrencyName();
+        purchaseOrderDirty = false;
+        $('purchaseOrderSupplier').value = purchaseOrderSupplierName;
+        $('purchaseOrderProductSearch').value = '';
+        $('purchaseOrderPickerPopover').hidden = true;
+        $('purchaseOrderPickerToggle').setAttribute('aria-expanded', 'false');
+        setPurchaseOrderProductSort('stock-asc');
+        $('purchaseOrderUnregisteredName').value = '';
+        $('purchaseOrderUnregisteredQuantity').value = '1';
+        $('purchaseOrderUnregisteredPrice').value = '';
+        $('purchaseOrderUnregisteredPrice').setAttribute('aria-invalid', 'false');
+        $('purchaseOrderUnregisteredForm').hidden = true;
+        $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
+        $('purchaseOrderNumber').textContent = purchaseOrderNumber + ' · ' + purchaseOrderDate(purchaseOrderCreatedAt);
+        $('purchaseOrderEditorHeading').textContent = 'تعديل طلب الشراء';
+        $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ التعديلات';
+        $('purchaseOrderUnregisteredCurrency').textContent = purchaseOrderPriceCurrency(purchaseOrderCurrencyMode);
+        purchaseOrderSetFeedback('', '');
+        renderPurchaseOrderProductResults();
+        renderPurchaseOrderLines();
+        setPurchaseOrderTab('compose');
+        openModal('purchaseOrderModal');
+    }
+
+    function purchaseOrderValidatedLines() {
+        if (!purchaseOrderLines.length) throw new Error('أضف منتجًا واحدًا على الأقل قبل حفظ الطلبية أو تصديرها.');
+        var unregisteredFormOpen = !$('purchaseOrderUnregisteredForm').hidden;
+        var unregisteredFormHasDraft = String($('purchaseOrderUnregisteredName').value || '').trim() ||
+            String($('purchaseOrderUnregisteredPrice').value || '').trim() ||
+            String($('purchaseOrderUnregisteredQuantity').value || '1') !== '1';
+        if (unregisteredFormOpen && unregisteredFormHasDraft) {
+            throw new Error('أضف المنتج غير المسجل إلى الطلبية أو امسح حقوله قبل الحفظ أو التصدير.');
+        }
+        var seenRegistered = Object.create(null);
+        var missingPriceFields = [];
+        purchaseOrderLines.forEach(function (sourceLine, index) {
+            if (sourceLine.quantityInputInvalid || sourceLine.priceInputInvalid) {
+                throw new Error('تحقق من الكميات والأسعار المدخلة قبل المتابعة.');
+            }
+            var line = purchaseOrderHelpers.normalizeLine(sourceLine);
+            sourceLine.priceRequiredMissing = line.unitPrice === null;
+            var field = $('purchaseOrderLines').querySelector('[data-purchase-line-price="' + index + '"]');
+            if (field) {
+                field.setAttribute('aria-invalid', String(sourceLine.priceRequiredMissing));
+                if (sourceLine.priceRequiredMissing) missingPriceFields.push(field);
+            } else if (sourceLine.priceRequiredMissing) {
+                missingPriceFields.push(null);
+            }
+        });
+        if (missingPriceFields.length) {
+            var firstMissingField = missingPriceFields[0];
+            if (firstMissingField) firstMissingField.focus();
+            throw new Error('أدخل سعر شراء صحيحًا لكل منتج قبل الحفظ أو التصدير.');
+        }
+        return purchaseOrderLines.map(function (sourceLine) {
+            if (sourceLine.quantityInputInvalid || sourceLine.priceInputInvalid) {
+                throw new Error('تحقق من الكميات والأسعار المدخلة قبل المتابعة.');
+            }
+            var line = purchaseOrderHelpers.requireUnitPrice(sourceLine);
+            if (line.registered) {
+                if (seenRegistered[line.productId]) throw new Error('يوجد منتج مسجل مكرر في الطلبية؛ أعد تحميل الطلب ثم حاول مجددًا.');
+                seenRegistered[line.productId] = true;
+            } else if (!line.lineId) {
+                line.lineId = 'unregistered-' + (window.crypto && window.crypto.randomUUID
+                    ? window.crypto.randomUUID()
+                    : Date.now().toString(36) + Math.random().toString(36).slice(2));
+            }
+            return line;
+        });
+    }
+
+    async function savePurchaseOrder() {
+        if (purchaseOrderSaving || purchaseOrderExporting) return;
+        var currentUser = auth && auth.currentUser;
+        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
+            purchaseOrderSetFeedback('انتهت صلاحية الجلسة؛ أعد تسجيل الدخول قبل الحفظ.', 'error');
+            return;
+        }
+        if (!isGuestTrialUser() && offlineReadOnlyMode) {
+            purchaseOrderSetFeedback('البيانات للقراءة فقط حتى يكتمل التحقق من الحساب والاتصال.', 'error');
+            return;
+        }
+        var lines;
+        var summary;
+        try {
+            lines = purchaseOrderValidatedLines();
+            summary = purchaseOrderHelpers.summarize(lines);
+        } catch (error) {
+            purchaseOrderSetFeedback(error.message || 'تحقق من بيانات الطلبية.', 'error');
+            return;
+        }
+        var uid = currentUser.uid;
+        var requestId = purchaseOrderId;
+        var orderData = {
+            schemaVersion: 1,
+            recordType: 'purchaseOrder',
+            orderId: requestId,
+            orderNumber: purchaseOrderNumber,
+            supplierName: String($('purchaseOrderSupplier').value || '').trim(),
+            createdAt: purchaseOrderCreatedAt,
+            updatedAt: Date.now(),
+            createdByUid: uid,
+            purchaseCurrencyMode: purchaseOrderCurrencyMode,
+            exchangeRateAtCreation: purchaseOrderExchangeRate,
+            secondaryCurrencyNameAtCreation: purchaseOrderSecondaryCurrencyName,
+            items: lines,
+            summary: summary
+        };
+        purchaseOrderSaving = true;
+        $('purchaseOrderSaveButton').disabled = true;
+        $('purchaseOrderExportButton').disabled = true;
+        purchaseOrderSetFeedback('جارٍ حفظ طلب الشراء…', '');
+        try {
+            await userCollection('purchaseOrders').doc(requestId).set(sanitizeFirestoreData(orderData));
+            if (!isCurrentAuthUser(uid) || approvedAuthUid !== uid || purchaseOrderId !== requestId) return;
+            purchaseOrderLines = lines;
+            purchaseOrderSupplierName = orderData.supplierName;
+            purchaseOrderDirty = false;
+            $('purchaseOrderNumber').textContent = purchaseOrderNumber + ' · ' + purchaseOrderDate(purchaseOrderCreatedAt);
+            $('purchaseOrderEditorHeading').textContent = 'تعديل طلب الشراء';
+            $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ التعديلات';
+            purchaseOrderSetFeedback('تم حفظ الطلبية في سجل طلبات الشراء دون تغيير المخزون أو المبيعات.', 'success');
+            renderPurchaseOrderLines();
+            loadPurchaseOrderHistory(true);
+            notify('تم حفظ طلبية الشراء.');
+        } catch (error) {
+            console.error('Unable to save purchase order:', error);
+            purchaseOrderSetFeedback(error && error.message ? error.message : 'تعذر حفظ طلبية الشراء.', 'error');
+        } finally {
+            purchaseOrderSaving = false;
+            $('purchaseOrderSaveButton').disabled = false;
+            $('purchaseOrderExportButton').disabled = false;
+        }
+    }
+
+    async function deletePurchaseOrder(orderId) {
+        if (purchaseOrderSaving || purchaseOrderExporting) return;
+        var order = purchaseOrderHistory.find(function (entry) { return entry.id === orderId; });
+        if (!order) return;
+        var message = 'حذف طلب الشراء ' + order.orderNumber + ' نهائيًا من السجل؟';
+        if (purchaseOrderId === orderId && purchaseOrderDirty) message += ' ستُحذف أيضًا التعديلات غير المحفوظة.';
+        if (!window.confirm(message)) return;
+        var currentUser = auth && auth.currentUser;
+        if (!currentUser || !currentUser.uid || approvedAuthUid !== currentUser.uid) {
+            purchaseOrderSetHistoryStatus('انتهت صلاحية الجلسة؛ أعد تسجيل الدخول قبل الحذف.', true);
+            return;
+        }
+        if (!isGuestTrialUser() && offlineReadOnlyMode) {
+            purchaseOrderSetHistoryStatus('لا يمكن حذف طلب شراء قبل اكتمال التحقق من الحساب والاتصال.', true);
+            return;
+        }
+        var uid = currentUser.uid;
+        purchaseOrderSetHistoryStatus('جارٍ حذف الطلبية…', false);
+        try {
+            await userCollection('purchaseOrders').doc(orderId).delete();
+            if (!isCurrentAuthUser(uid) || approvedAuthUid !== uid) return;
+            purchaseOrderHistory = purchaseOrderHistory.filter(function (entry) { return entry.id !== orderId; });
+            renderPurchaseOrderHistory();
+            purchaseOrderSetHistoryStatus('تم حذف الطلبية.', false);
+            if (purchaseOrderId === orderId) {
+                purchaseOrderDirty = false;
+                startNewPurchaseOrder();
+                setPurchaseOrderTab('history');
+            }
+        } catch (error) {
+            console.error('Unable to delete purchase order:', error);
+            purchaseOrderSetHistoryStatus(error && error.message ? error.message : 'تعذر حذف طلب الشراء.', true);
+        }
+    }
+
+    function updatePurchaseOrderLineTotal(index) {
+        var line = purchaseOrderLines[index];
+        var total = $('purchaseOrderLines').querySelector('[data-purchase-line-total="' + index + '"]');
+        if (!line || !total) return;
+        if (line.unitPrice === null || line.unitPrice === undefined) {
+            total.textContent = 'سعر الشراء مطلوب لإكمال الإجمالي';
+            total.classList.add('is-unpriced');
+            return;
+        }
+        try {
+            var normalized = purchaseOrderHelpers.normalizeLine(line);
+            line.lineTotal = normalized.lineTotal;
+            total.textContent = 'إجمالي السطر: ' + purchaseOrderFormatAmount(
+                normalized.lineTotal,
+                purchaseOrderExchangeRate,
+                purchaseOrderSecondaryCurrencyName
+            );
+            total.classList.remove('is-unpriced');
+        } catch (error) {
+            total.textContent = error.message || 'تحقق من بيانات الصنف.';
+            total.classList.add('is-unpriced');
+        }
+    }
+
+    function handlePurchaseOrderLineInput(event) {
+        var field = event.target;
+        var quantityField = field.closest('[data-purchase-line-quantity]');
+        var priceField = field.closest('[data-purchase-line-price]');
+        if (!quantityField && !priceField) return;
+        var index = Number((quantityField || priceField).dataset[
+            quantityField ? 'purchaseLineQuantity' : 'purchaseLinePrice'
+        ]);
+        if (!Number.isInteger(index) || !purchaseOrderLines[index]) return;
+        var line = purchaseOrderLines[index];
+        markPurchaseOrderDirty();
+        if (quantityField) {
+            var quantity = purchaseOrderHelpers.finiteNumber(quantityField.value);
+            line.quantityInput = quantityField.value;
+            line.quantityInputInvalid = quantity === null || quantity <= 0;
+            quantityField.setAttribute('aria-invalid', String(line.quantityInputInvalid));
+            if (!line.quantityInputInvalid) {
+                line.quantity = quantity;
+                delete line.quantityInputInvalid;
+                delete line.quantityInput;
+            } else {
+                purchaseOrderSetFeedback('أدخل كمية أكبر من صفر لكل صنف.', 'error');
+            }
+        } else {
+            var inputText = String(priceField.value || '').trim();
+            var inputPrice = purchaseOrderHelpers.finiteNumber(inputText);
+            line.priceInputDraft = priceField.value;
+            line.priceInputInvalid = inputText !== '' && (inputPrice === null || inputPrice < 0);
+            if (inputText === '') {
+                line.unitPrice = null;
+                line.unitPriceInput = null;
+                line.priceInputInvalid = false;
+                line.priceRequiredMissing = true;
+                delete line.priceInputDraft;
+            } else if (line.priceInputInvalid) {
+                line.unitPrice = null;
+                line.unitPriceInput = null;
+                purchaseOrderSetFeedback('أدخل سعرًا صحيحًا غير سالب.', 'error');
+            } else {
+                var rate = Number(line.unitPriceExchangeRate || purchaseOrderExchangeRate);
+                if (!Number.isFinite(rate) || rate <= 0) rate = 1;
+                line.unitPriceInput = inputPrice;
+                line.unitPrice = purchaseOrderHelpers.roundMoney(
+                    line.priceCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice
+                );
+                line.unitPriceExchangeRate = rate;
+                line.priceInputInvalid = false;
+                delete line.priceRequiredMissing;
+                delete line.priceInputDraft;
+            }
+            priceField.setAttribute('aria-invalid', String(line.priceInputInvalid || line.priceRequiredMissing));
+        }
+        updatePurchaseOrderLineTotal(index);
+        renderPurchaseOrderSummary();
+    }
+
+    function addRegisteredProductToPurchaseOrder(productId) {
+        if (purchaseOrderLines.some(function (line) { return line.quantityInputInvalid || line.priceInputInvalid; })) {
+            purchaseOrderSetFeedback('صحح الكمية أو السعر غير الصالح قبل إضافة منتج آخر.', 'error');
+            return;
+        }
+        var product = items.find(function (item) { return String(item.id) === String(productId); });
+        if (!product) {
+            purchaseOrderSetFeedback('لم يعد المنتج متاحًا في بيانات المخزون الحالية. حدّث المنتجات وحاول مجددًا.', 'error');
+            return;
+        }
+        try {
+            purchaseOrderLines = purchaseOrderHelpers.upsertRegisteredLine(purchaseOrderLines, product, 1)
+                .map(function (line) {
+                    if (line.registered && line.productId === String(product.id) && line.unitPrice === null) {
+                        line.priceCurrencyMode = purchaseOrderCurrencyMode;
+                        line.unitPriceExchangeRate = purchaseOrderExchangeRate;
+                    }
+                    return line;
+                });
+            markPurchaseOrderDirty();
+            renderPurchaseOrderLines();
+        } catch (error) {
+            purchaseOrderSetFeedback(error.message || 'تعذر إضافة المنتج إلى الطلبية.', 'error');
+        }
+    }
+
+    function addUnregisteredProductToPurchaseOrder() {
+        if (purchaseOrderLines.some(function (line) { return line.quantityInputInvalid || line.priceInputInvalid; })) {
+            purchaseOrderSetFeedback('صحح الكمية أو السعر غير الصالح قبل إضافة منتج آخر.', 'error');
+            return;
+        }
+        var productName = String($('purchaseOrderUnregisteredName').value || '').trim();
+        var quantity = purchaseOrderHelpers.finiteNumber($('purchaseOrderUnregisteredQuantity').value);
+        var inputText = String($('purchaseOrderUnregisteredPrice').value || '').trim();
+        var inputPrice = purchaseOrderHelpers.finiteNumber(inputText);
+        if (!productName) {
+            purchaseOrderSetFeedback('أدخل اسم المنتج غير المسجل.', 'error');
+            $('purchaseOrderUnregisteredName').focus();
+            return;
+        }
+        if (quantity === null || quantity <= 0) {
+            purchaseOrderSetFeedback('أدخل كمية مطلوبة أكبر من صفر.', 'error');
+            $('purchaseOrderUnregisteredQuantity').focus();
+            return;
+        }
+        if (inputText === '' || inputPrice === null || inputPrice < 0) {
+            $('purchaseOrderUnregisteredPrice').setAttribute('aria-invalid', 'true');
+            purchaseOrderSetFeedback('أدخل سعر شراء صحيحًا للمنتج قبل إضافته.', 'error');
+            $('purchaseOrderUnregisteredPrice').focus();
+            return;
+        }
+        $('purchaseOrderUnregisteredPrice').setAttribute('aria-invalid', 'false');
+        var rate = Number(purchaseOrderExchangeRate);
+        if (!Number.isFinite(rate) || rate <= 0) rate = 1;
+        var unitPrice = inputPrice === null
+            ? null
+            : purchaseOrderHelpers.roundMoney(purchaseOrderCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice);
+        try {
+            purchaseOrderLines.push(purchaseOrderHelpers.normalizeLine({
+                lineId: 'unregistered-' + (window.crypto && window.crypto.randomUUID
+                    ? window.crypto.randomUUID()
+                    : Date.now().toString(36) + Math.random().toString(36).slice(2)),
+                registered: false,
+                productName: productName,
+                quantity: quantity,
+                unitPrice: unitPrice,
+                unitPriceInput: inputPrice,
+                unitPriceExchangeRate: rate,
+                priceCurrencyMode: purchaseOrderCurrencyMode
+            }));
+            markPurchaseOrderDirty();
+            $('purchaseOrderUnregisteredName').value = '';
+            $('purchaseOrderUnregisteredQuantity').value = '1';
+            $('purchaseOrderUnregisteredPrice').value = '';
+            $('purchaseOrderUnregisteredPrice').setAttribute('aria-invalid', 'false');
+            $('purchaseOrderUnregisteredForm').hidden = true;
+            $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
+            renderPurchaseOrderLines();
+        } catch (error) {
+            purchaseOrderSetFeedback(error.message || 'تعذر إضافة المنتج غير المسجل.', 'error');
+        }
+    }
+
+    async function exportPurchaseOrderImage() {
+        if (purchaseOrderExporting || purchaseOrderSaving) return;
+        if (!purchaseOrderRenderer) {
+            purchaseOrderSetFeedback('أداة تصدير الصور غير متاحة؛ أعد تحميل التطبيق.', 'error');
+            return;
+        }
+        var lines;
+        try {
+            lines = purchaseOrderValidatedLines();
+        } catch (error) {
+            purchaseOrderSetFeedback(error.message || 'تحقق من بيانات الطلبية قبل التصدير.', 'error');
+            return;
+        }
+        var order = {
+            orderNumber: purchaseOrderNumber,
+            createdAt: purchaseOrderCreatedAt,
+            supplierName: String($('purchaseOrderSupplier').value || '').trim(),
+            items: lines
+        };
+        var exportOrderId = purchaseOrderId;
+        var exportUid = auth && auth.currentUser && auth.currentUser.uid;
+        var exportAccountGeneration = purchaseOrderAccountGeneration;
+        var exportOrderNumber = purchaseOrderNumber;
+        var button = $('purchaseOrderExportButton');
+        purchaseOrderExporting = true;
+        button.disabled = true;
+        $('purchaseOrderSaveButton').disabled = true;
+        purchaseOrderSetFeedback('جارٍ تجهيز صورة الطلبية…', '');
+        try {
+            var prepared = await purchaseOrderRenderer.prepare(order);
+            var pageTotal = purchaseOrderRenderer.pageCount(prepared);
+            for (var pageIndex = 0; pageIndex < pageTotal; pageIndex += 1) {
+                if (exportAccountGeneration !== purchaseOrderAccountGeneration || !isCurrentAuthUser(exportUid)) return;
+                var canvas = purchaseOrderRenderer.renderPage(prepared, pageIndex, 3);
+                var blob;
+                try {
+                    blob = await new Promise(function (resolve, reject) {
+                        canvas.toBlob(function (imageBlob) {
+                            if (imageBlob) resolve(imageBlob);
+                            else reject(new Error('تعذر تحويل صورة الطلبية إلى ملف.'));
+                        }, 'image/png');
+                    });
+                } finally {
+                    canvas.width = 0;
+                    canvas.height = 0;
+                }
+                var objectUrl = URL.createObjectURL(blob);
+                var link = document.createElement('a');
+                link.href = objectUrl;
+                link.download = String(exportOrderNumber || 'purchase-order')
+                    .replace(/[^a-zA-Z0-9_-]/g, '-') +
+                    (pageTotal > 1 ? '-page-' + (pageIndex + 1) : '') + '.png';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.setTimeout(function (url) { URL.revokeObjectURL(url); }, 1000, objectUrl);
+            }
+            if (purchaseOrderId === exportOrderId && exportAccountGeneration === purchaseOrderAccountGeneration) {
+                purchaseOrderSetFeedback('تم تصدير ' + pageTotal + ' صورة للطلبية.', 'success');
+            }
+        } catch (error) {
+            console.error('Unable to export purchase order image:', error);
+            purchaseOrderSetFeedback(error && error.message ? error.message : 'تعذر تصدير صورة الطلبية.', 'error');
+        } finally {
+            if (exportAccountGeneration === purchaseOrderAccountGeneration) {
+                purchaseOrderExporting = false;
+                button.disabled = false;
+                $('purchaseOrderSaveButton').disabled = false;
+            }
+        }
+    }
+
     async function loadData() {
         if (dataLoaded) return;
         if (dataLoadPromise) return dataLoadPromise;
@@ -9656,6 +10440,73 @@
     });
     $('invoiceSaleButton').addEventListener('click', function () { openInvoiceSale(null); });
     $('inventoryDashboardButton').addEventListener('click', openInventoryDashboard);
+    $('purchaseOrderButton').addEventListener('click', openPurchaseOrder);
+    $('purchaseOrderHistorySection').addEventListener('toggle', function () {
+        if (this.open) loadPurchaseOrderHistory(true);
+    });
+    $('purchaseOrderNewButton').addEventListener('click', startNewPurchaseOrder);
+    $('purchaseOrderHistoryNewButton').addEventListener('click', startNewPurchaseOrder);
+    $('purchaseOrderLoadMore').addEventListener('click', function () { loadPurchaseOrderHistory(false); });
+    $('purchaseOrderProductSearch').addEventListener('input', renderPurchaseOrderProductResults);
+    $('purchaseOrderPickerToggle').addEventListener('click', function () {
+        var popover = $('purchaseOrderPickerPopover');
+        popover.hidden = !popover.hidden;
+        this.setAttribute('aria-expanded', String(!popover.hidden));
+        if (!popover.hidden) $('purchaseOrderProductSearch').focus();
+    });
+    $('purchaseOrderSortToggle').addEventListener('click', function () {
+        var options = $('purchaseOrderSortOptions');
+        options.hidden = !options.hidden;
+        this.setAttribute('aria-expanded', String(!options.hidden));
+    });
+    $('purchaseOrderSortOptions').addEventListener('click', function (event) {
+        var option = event.target.closest('[data-purchase-sort]');
+        if (option) setPurchaseOrderProductSort(option.dataset.purchaseSort);
+    });
+    $('purchaseOrderProductResults').addEventListener('click', function (event) {
+        var button = event.target.closest('[data-add-purchase-product]');
+        if (button) addRegisteredProductToPurchaseOrder(button.dataset.addPurchaseProduct);
+    });
+    $('purchaseOrderUnregisteredToggle').addEventListener('click', function () {
+        var form = $('purchaseOrderUnregisteredForm');
+        form.hidden = !form.hidden;
+        this.setAttribute('aria-expanded', String(!form.hidden));
+        if (!form.hidden) $('purchaseOrderUnregisteredName').focus();
+    });
+    ['purchaseOrderUnregisteredName', 'purchaseOrderUnregisteredQuantity', 'purchaseOrderUnregisteredPrice'].forEach(function (id) {
+        $(id).addEventListener('input', function () {
+            markPurchaseOrderDirty();
+            if (id === 'purchaseOrderUnregisteredPrice' && String(this.value || '').trim()) {
+                this.setAttribute('aria-invalid', 'false');
+            }
+        });
+    });
+    $('purchaseOrderAddUnregistered').addEventListener('click', addUnregisteredProductToPurchaseOrder);
+    $('purchaseOrderSupplier').addEventListener('input', function () {
+        purchaseOrderSupplierName = String(this.value || '').trim();
+        markPurchaseOrderDirty();
+    });
+    $('purchaseOrderLines').addEventListener('input', handlePurchaseOrderLineInput);
+    $('purchaseOrderLines').addEventListener('click', function (event) {
+        var button = event.target.closest('[data-remove-purchase-line]');
+        if (!button) return;
+        var index = Number(button.dataset.removePurchaseLine);
+        if (!Number.isInteger(index) || !purchaseOrderLines[index]) return;
+        purchaseOrderLines.splice(index, 1);
+        markPurchaseOrderDirty();
+        renderPurchaseOrderLines();
+    });
+    $('purchaseOrderSaveButton').addEventListener('click', savePurchaseOrder);
+    $('purchaseOrderExportButton').addEventListener('click', exportPurchaseOrderImage);
+    $('purchaseOrderHistoryList').addEventListener('click', function (event) {
+        var openButton = event.target.closest('[data-open-purchase-order]');
+        if (openButton) {
+            openSavedPurchaseOrder(openButton.dataset.openPurchaseOrder);
+            return;
+        }
+        var deleteButton = event.target.closest('[data-delete-purchase-order]');
+        if (deleteButton) deletePurchaseOrder(deleteButton.dataset.deletePurchaseOrder);
+    });
     $('verifyDailyProfitSummaries').addEventListener('click', verifyDailyProfitSummaries);
     $('repairDailyProfitSummaries').addEventListener('click', repairDailyProfitSummaries);
     $('inventoryCurrentMonthSummary').addEventListener('click', function (event) {

@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="css/mob-admin.css?v=bulk-add-product-row-background-1">
+    <link rel="stylesheet" href="css/mob-admin.css?v=purchase-order-ux-1">
     <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-1">
 </head>
 <body class="mob-admin-page">
@@ -350,6 +350,7 @@
                     <button class="balance-verification-open toolbar-menu-item" id="openBalanceVerification" type="button"><i class="fas fa-calculator" aria-hidden="true"></i> مطابقة الصندوق</button>
                     <button class="toolbar-menu-item" id="categorySettingsButton" type="button"><i class="fas fa-tags" aria-hidden="true"></i> الفئات</button>
                     <button class="toolbar-menu-item" id="inventoryDashboardButton" type="button"><i class="fas fa-warehouse" aria-hidden="true"></i> المخزون</button>
+                    <button class="toolbar-menu-item" id="purchaseOrderButton" type="button"><i class="fas fa-clipboard-list" aria-hidden="true"></i> طلب شراء</button>
                     <button class="toolbar-menu-item" id="settingsButton" type="button"><i class="fas fa-cog" aria-hidden="true"></i> الإعدادات</button>
                     <div class="toolbar-menu-divider" role="separator"></div>
                     <button class="toolbar-menu-item account-logout-menu-item" id="accountLogoutButton" type="button"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> تسجيل الخروج</button>
@@ -971,6 +972,81 @@
         </section>
     </div>
 
+    <div class="modal-backdrop purchase-order-backdrop" id="purchaseOrderModal" hidden>
+        <section class="modal purchase-order-modal" role="dialog" aria-modal="true" aria-labelledby="purchaseOrderTitle">
+            <button class="close-button" data-close-modal="purchaseOrderModal" type="button" aria-label="إغلاق">×</button>
+            <p class="eyebrow">إدارة المشتريات</p>
+            <h2 id="purchaseOrderTitle">طلب شراء</h2>
+            <section class="purchase-order-panel" id="purchaseOrderComposePanel">
+                <div class="purchase-order-heading">
+                    <div><h3 id="purchaseOrderEditorHeading">طلب شراء جديد</h3><p id="purchaseOrderNumber" class="purchase-order-number">سيُنشأ رقم الطلب تلقائيًا</p></div>
+                    <button class="purchase-order-new-button" id="purchaseOrderNewButton" type="button"><i class="fas fa-plus" aria-hidden="true"></i> طلب جديد</button>
+                </div>
+                <label for="purchaseOrderSupplier">اسم المورد <span>(اختياري)</span></label>
+                <input id="purchaseOrderSupplier" type="text" maxlength="120" autocomplete="organization" placeholder="اسم المورد">
+
+                <section class="purchase-order-picker" aria-label="إضافة المنتجات">
+                    <div class="purchase-order-product-toolbar">
+                        <button class="purchase-order-picker-toggle" id="purchaseOrderPickerToggle" type="button" aria-expanded="false" aria-controls="purchaseOrderPickerPopover"><i class="fas fa-plus" aria-hidden="true"></i> إضافة منتج</button>
+                        <button class="purchase-order-unregistered-toggle" id="purchaseOrderUnregisteredToggle" type="button" aria-expanded="false" aria-controls="purchaseOrderUnregisteredForm"><i class="fas fa-circle-plus" aria-hidden="true"></i> منتج غير مسجل</button>
+                    </div>
+                    <div class="purchase-order-picker-popover" id="purchaseOrderPickerPopover" hidden>
+                        <div class="purchase-order-search-controls">
+                            <label for="purchaseOrderProductSearch">بحث<input id="purchaseOrderProductSearch" type="search" inputmode="search" autocomplete="off" placeholder="اسم المنتج أو رمزه"></label>
+                            <div class="purchase-order-sort-control">
+                                <button class="purchase-order-sort-toggle" id="purchaseOrderSortToggle" type="button" aria-expanded="false" aria-controls="purchaseOrderSortOptions">ترتيب</button>
+                                <div class="purchase-order-sort-options" id="purchaseOrderSortOptions" role="group" aria-label="ترتيب المنتجات" hidden>
+                                    <button type="button" data-purchase-sort="name-asc">حسب الاسم</button>
+                                    <button type="button" data-purchase-sort="stock-asc">الكمية: الأقل أولًا</button>
+                                    <button type="button" data-purchase-sort="stock-desc">الكمية: الأكثر أولًا</button>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="purchase-order-picker-status" id="purchaseOrderPickerStatus" role="status" aria-live="polite"></p>
+                        <div class="purchase-order-product-results" id="purchaseOrderProductResults" aria-label="المنتجات المسجلة"></div>
+                    </div>
+                    <section class="purchase-order-unregistered-form" id="purchaseOrderUnregisteredForm" aria-labelledby="purchaseOrderUnregisteredTitle" hidden>
+                        <h4 id="purchaseOrderUnregisteredTitle">منتج للطلبية فقط</h4>
+                        <p>لن يُنشأ هذا المنتج في المخزون.</p>
+                        <div class="purchase-order-unregistered-fields">
+                            <label for="purchaseOrderUnregisteredName">اسم المنتج<input id="purchaseOrderUnregisteredName" type="text" maxlength="180" autocomplete="off" placeholder="اسم المنتج"></label>
+                            <label for="purchaseOrderUnregisteredQuantity">الكمية المطلوبة<input id="purchaseOrderUnregisteredQuantity" type="number" min="0.01" step="0.01" inputmode="decimal" value="1"></label>
+                            <label for="purchaseOrderUnregisteredPrice">سعر الشراء للوحدة<span class="purchase-order-price-input"><input id="purchaseOrderUnregisteredPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="أدخل السعر" required><bdi id="purchaseOrderUnregisteredCurrency" dir="auto">$</bdi></span></label>
+                        </div>
+                        <button class="purchase-order-add-unregistered" id="purchaseOrderAddUnregistered" type="button">إضافة إلى الطلبية</button>
+                    </section>
+                </section>
+
+                <section class="purchase-order-lines-section" aria-labelledby="purchaseOrderLinesTitle">
+                    <div class="purchase-order-section-heading"><div><h3 id="purchaseOrderLinesTitle">المنتجات المضافة</h3></div><i class="fas fa-list-check" aria-hidden="true"></i></div>
+                    <div class="purchase-order-lines" id="purchaseOrderLines" aria-live="polite"></div>
+                    <p class="purchase-order-empty" id="purchaseOrderLinesEmpty">لم تتم إضافة منتجات بعد.</p>
+                </section>
+
+                <section class="purchase-order-summary-section" aria-labelledby="purchaseOrderSummaryTitle">
+                    <div class="purchase-order-section-heading"><div><h3 id="purchaseOrderSummaryTitle">المجموع المتوقع</h3></div><i class="fas fa-calculator" aria-hidden="true"></i></div>
+                    <div class="purchase-order-summary" id="purchaseOrderSummary" aria-live="polite"></div>
+                    <p class="purchase-order-unpriced-warning" id="purchaseOrderUnpricedWarning" role="status" hidden></p>
+                </section>
+
+                <div class="purchase-order-actions">
+                    <button class="primary-button" id="purchaseOrderSaveButton" type="button"><i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ طلبية الشراء</button>
+                    <button class="secondary-button" id="purchaseOrderExportButton" type="button"><i class="fas fa-image" aria-hidden="true"></i> تصدير صورة</button>
+                </div>
+                <p class="purchase-order-feedback" id="purchaseOrderFeedback" role="status" aria-live="polite"></p>
+                <details class="purchase-order-history-section" id="purchaseOrderHistorySection">
+                    <summary>سجل طلبات الشراء</summary>
+                    <div class="purchase-order-history-content">
+                        <button class="primary-button purchase-order-history-new-button" id="purchaseOrderHistoryNewButton" type="button"><i class="fas fa-plus" aria-hidden="true"></i> طلب جديد</button>
+                        <p class="purchase-order-history-status" id="purchaseOrderHistoryStatus" role="status" aria-live="polite"></p>
+                        <div class="purchase-order-history-list" id="purchaseOrderHistoryList" aria-live="polite"></div>
+                        <button class="load-more purchase-order-load-more" id="purchaseOrderLoadMore" type="button" hidden>عرض المزيد</button>
+                    </div>
+                </details>
+            </section>
+        </section>
+    </div>
+
     <div class="toast" id="toast" role="status"></div>
     <button class="back-to-top" id="backToTop" type="button" aria-label="العودة إلى أعلى المنتجات">↑</button>
     <button class="back-to-bottom" id="backToBottom" type="button" aria-label="الانتقال إلى أسفل المنتجات">↓</button>
@@ -982,13 +1058,15 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
     <script src="js/firebase-config.js?v=auth-persistence-init-1"></script>
-    <script src="js/guest-local-store.js?v=backup-guest-storage-1"></script>
+    <script src="js/guest-local-store.js?v=purchase-orders-1"></script>
     <script src="js/firestore-online-writes.js?v=offline-readonly-2"></script>
     <script src="js/mob-admin-helpers.js?v=single-user-audit-1"></script>
     <script src="js/user-backup-helpers.js?v=backup-summary-count-3"></script>
     <script src="js/pricingHelpers.js?v=pricing-helper-cleanup-1"></script>
     <script src="js/invoice-renderer.js?v=invoice-number-no-prefix-1"></script>
-    <script src="js/mob-admin.js?v=cache-first-startup-1"></script>
+    <script src="js/purchase-order-helpers.js?v=purchase-order-ux-1"></script>
+    <script src="js/purchase-order-renderer.js?v=purchase-order-ux-1"></script>
+    <script src="js/mob-admin.js?v=purchase-order-ux-1"></script>
     <script src="js/balance-verification.js?v=cash-reconciliation-help-1"></script>
 </body>
 </html>

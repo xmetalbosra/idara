@@ -218,6 +218,7 @@ test('an unapproved account cannot read or write application data or approve its
     await assertFails(getDoc(doc(db, 'users', uid, 'sales', 'private-sale')));
     await assertFails(updateDoc(doc(db, 'users', uid, 'sales', 'private-sale'), { total: 1 }));
     await assertFails(setDoc(doc(db, 'users', uid, 'purchaseInvoices', 'private-invoice'), { recordType: 'summary' }));
+    await assertFails(setDoc(doc(db, 'users', uid, 'purchaseOrders', 'private-order'), { recordType: 'purchaseOrder' }));
     await assertFails(updateDoc(doc(db, 'account_access', uid), {
         uid,
         email: `${uid}@example.test`,
@@ -262,11 +263,34 @@ test('a valid invitation atomically consumes the code and approves its owner', a
     await assertSucceeds(setDoc(doc(db, 'users', uid, 'stats', 'daily'), { saleCount: 1 }));
     await assertSucceeds(setDoc(doc(db, 'users', uid, 'activityLog', 'operation-1'), { recordType: 'summary' }));
     await assertSucceeds(setDoc(doc(db, 'users', uid, 'purchaseInvoices', 'invoice-1'), { recordType: 'summary' }));
+    await assertSucceeds(setDoc(doc(db, 'users', uid, 'purchaseOrders', 'order-1'), {
+        recordType: 'purchaseOrder',
+        orderNumber: 'PO-order-1',
+        items: []
+    }));
     await assertSucceeds(setDoc(doc(db, 'users', uid, 'balanceVerifications', 'check-1'), { status: 'matched' }));
     await assertSucceeds(setDoc(
         doc(db, 'users', uid, 'balanceVerifications', 'check-1', 'details', 'entry'),
         { difference: 0 }
     ));
+
+    const otherUid = 'approved-other-user';
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), 'account_access', otherUid), {
+            uid: otherUid,
+            email: `${otherUid}@example.test`,
+            status: 'approved',
+            role: 'user',
+            createdAt: Timestamp.now(),
+            approvedAt: Timestamp.now(),
+            updatedAt: Timestamp.now()
+        });
+    });
+    const otherDb = userContext(otherUid).firestore();
+    await assertFails(getDoc(doc(otherDb, 'users', uid, 'purchaseOrders', 'order-1')));
+    await assertFails(setDoc(doc(otherDb, 'users', uid, 'purchaseOrders', 'order-2'), {
+        recordType: 'purchaseOrder'
+    }));
 });
 
 test('direct invitation redemption assigns a registration timestamp', async () => {

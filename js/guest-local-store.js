@@ -17,6 +17,7 @@
         'stats',
         'activityLog',
         'purchaseInvoices',
+        'purchaseOrders',
         'balanceVerifications'
     ]);
     var databasePromise = null;

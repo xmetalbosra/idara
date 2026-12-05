@@ -122,6 +122,20 @@ test('guest IndexedDB is persistent, atomic, UID-scoped, and rejects remote coll
         .collection('purchaseInvoices').where('recordType', '==', 'summary').limit(25).get();
     assert.deepEqual(purchaseInvoicePage.docs.map((doc) => doc.id), ['invoice-1']);
 
+    const purchaseOrderA = reopenedA.collection('users').doc(uidA)
+        .collection('purchaseOrders').doc('request-same-id');
+    const purchaseOrderB = localStore.forUser(uidB).collection('users').doc(uidB)
+        .collection('purchaseOrders').doc('request-same-id');
+    await purchaseOrderA.set({ orderNumber: 'PO-A', items: [{ productName: 'Local A' }] });
+    await purchaseOrderB.set({ orderNumber: 'PO-B', items: [{ productName: 'Local B' }] });
+    assert.equal((await purchaseOrderA.get()).data().orderNumber, 'PO-A');
+    assert.equal((await purchaseOrderB.get()).data().orderNumber, 'PO-B');
+    assert.deepEqual(
+        (await reopenedA.collection('users').doc(uidA).collection('purchaseOrders').orderBy('orderNumber').get())
+            .docs.map((doc) => doc.data().orderNumber),
+        ['PO-A']
+    );
+
     const saleRef = reopenedA.collection('users').doc(uidA).collection('sales').doc('sale-1');
     const results = await Promise.allSettled([
         reopenedA.runTransaction(async (transaction) => {

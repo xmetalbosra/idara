@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test firestore-rules.test.js guest-local-store.test.js invitation-code.test.js user-backup-helpers.test.js firestore-online-writes.test.js",
+    "test": "node --test firestore-rules.test.js guest-local-store.test.js invitation-code.test.js user-backup-helpers.test.js firestore-online-writes.test.js purchase-order-helpers.test.js purchase-order-renderer.test.js",
     "test:local-store": "node --test guest-local-store.test.js",
+    "test:purchase-order": "node --test purchase-order-helpers.test.js purchase-order-renderer.test.js",
     "test:emulator": "npx --yes firebase-tools emulators:exec --config ../firebase.json --only auth,firestore,storage --project demo-invitations \"npm test\""
   },
   "devDependencies": {
