@@ -21,8 +21,8 @@ try {
             window.firebase.initializeApp(firebaseConfig, firebaseAppName);
         firebaseAuthInstance = firebaseAppInstance.auth();
         if (firebaseAuthInstance && firebaseAuthInstance.setPersistence && window.firebase.auth.Auth.Persistence.LOCAL) {
-            firebaseAuthPersistenceReady = firebaseAuthInstance.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(function() {
-                console.warn('Auth persistence not available');
+            firebaseAuthPersistenceReady = firebaseAuthInstance.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(function(error) {
+                console.warn('Firebase Auth local persistence could not be enabled.', error);
             });
         }
     } else {

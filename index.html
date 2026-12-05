@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="css/mob-admin.css?v=invitation-email-spacing-1">
+    <link rel="stylesheet" href="css/mob-admin.css?v=currency-settings-confirm-dialog-1">
     <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-1">
 </head>
 <body class="mob-admin-page">
@@ -857,7 +857,6 @@
                 <p class="input-hint">تُحفظ الأسعار داخليًا بالدولار، ويجري تحويلها عند اختيار العملة الثانوية.</p>
                 <div class="settings-tabs currency-settings-tabs" role="tablist" aria-label="أقسام إعدادات العملة">
                     <button class="settings-tab active" id="currencySecondaryTab" type="button" role="tab" aria-selected="true" aria-controls="currencySecondaryPanel" data-currency-tab="currencySecondaryPanel"><i class="fas fa-coins" aria-hidden="true"></i> العملة الثانوية</button>
-                    <button class="settings-tab" id="currencyDisplayTab" type="button" role="tab" aria-selected="false" aria-controls="currencyDisplayPanel" data-currency-tab="currencyDisplayPanel" tabindex="-1" hidden><i class="fas fa-eye" aria-hidden="true"></i> عرض الأسعار</button>
                     <button class="settings-tab" id="secondSalePriceTab" type="button" role="tab" aria-selected="false" aria-controls="secondSalePricePanel" data-currency-tab="secondSalePricePanel" tabindex="-1"><i class="fas fa-tags" aria-hidden="true"></i> سعر إضافي</button>
                 </div>
                 <section class="currency-settings-panel" id="currencySecondaryPanel" role="tabpanel" aria-labelledby="currencySecondaryTab">
@@ -866,22 +865,38 @@
                         <span><strong>تفعيل العملة الثانوية</strong><small>إظهار إمكانية التبديل بين الدولار والعملة الثانوية</small></span>
                     </label>
                     <div class="currency-feature-settings" id="secondaryCurrencySettings" hidden>
-                        <h4>إعدادات العملة الثانوية</h4>
-                        <div class="currency-settings-fields">
-                            <div>
-                                <label for="secondaryCurrencyName">اسم العملة الثانوية</label>
-                                <input id="secondaryCurrencyName" type="text" maxlength="24" autocomplete="off" placeholder="مثال: ل.س">
+                        <section class="currency-settings-card" aria-labelledby="secondaryCurrencyCardTitle">
+                            <h4 id="secondaryCurrencyCardTitle">إعدادات العملة الثانوية</h4>
+                            <div class="currency-settings-fields">
+                                <div>
+                                    <label for="secondaryCurrencyName">اسم العملة الثانوية</label>
+                                    <input id="secondaryCurrencyName" type="text" maxlength="24" autocomplete="off" placeholder="مثال: ل.س">
+                                </div>
+                                <div>
+                                    <label for="currencyExchangeRate">سعر الصرف</label>
+                                    <input id="currencyExchangeRate" type="number" min="0.000001" step="any" inputmode="decimal" autocomplete="off">
+                                </div>
                             </div>
-                            <div>
-                                <label for="currencyExchangeRate">سعر الصرف</label>
-                                <input id="currencyExchangeRate" type="number" min="0.000001" step="any" inputmode="decimal" autocomplete="off">
+                        </section>
+                        <section class="currency-settings-card" aria-labelledby="defaultProductCurrencyTitle">
+                            <h4 id="defaultProductCurrencyTitle">العملة الافتراضية عند إضافة أو بيع منتج</h4>
+                            <div class="currency-default-fields">
+                                <div><label for="defaultPurchaseCurrency">عملة الشراء الافتراضية</label><select id="defaultPurchaseCurrency" data-default-currency="purchase"><option value="primary">الدولار ($)</option><option value="secondary">العملة الثانوية</option></select></div>
+                                <div><label for="defaultSaleCurrency">عملة البيع الافتراضية</label><select id="defaultSaleCurrency" data-default-currency="sale"><option value="primary">الدولار ($)</option><option value="secondary">العملة الثانوية</option></select></div>
                             </div>
-                        </div>
-                        <h4>العملة الافتراضية عند إضافة منتج</h4>
-                        <div class="currency-default-fields">
-                            <div><label for="defaultPurchaseCurrency">سعر الشراء</label><select id="defaultPurchaseCurrency" data-default-currency="purchase"><option value="primary">الدولار ($)</option><option value="secondary">العملة الثانوية</option></select></div>
-                            <div><label for="defaultSaleCurrency">سعر البيع</label><select id="defaultSaleCurrency" data-default-currency="sale"><option value="primary">الدولار ($)</option><option value="secondary">العملة الثانوية</option></select></div>
-                        </div>
+                        </section>
+                        <section class="currency-settings-card currency-display-card" id="currencyDisplayPanel" aria-labelledby="currencyDisplayTitle">
+                            <h4 id="currencyDisplayTitle">عملة العرض الافتراضية للأسعار</h4>
+                            <div class="currency-display-fields">
+                                <label for="defaultPriceDisplayCurrency">عرض الأسعار بـ</label>
+                                <select id="defaultPriceDisplayCurrency">
+                                    <option value="both">الأساسية والثانوية معًا</option>
+                                    <option value="primary">العملة الأساسية ($)</option>
+                                    <option value="secondary">العملة الثانوية</option>
+                                </select>
+                                <small class="input-hint">عند تفعيل العملة الثانوية، تُحدد تلقائيًا كعملة افتراضية للشراء والبيع وعرض الأسعار. وتُحوّل مبالغ سجل المبيعات بسعر الصرف وقت تسجيل كل عملية.</small>
+                            </div>
+                        </section>
                     </div>
                 </section>
                 <section class="currency-settings-panel" id="secondSalePricePanel" role="tabpanel" aria-labelledby="secondSalePriceTab" hidden>
@@ -926,23 +941,20 @@
                         </div>
                     </div>
                 </section>
-                <section class="currency-settings-panel" id="currencyDisplayPanel" role="tabpanel" aria-labelledby="currencyDisplayTab" hidden>
-                    <h4>عملة العرض الافتراضية للأسعار</h4>
-                    <div class="currency-display-fields">
-                        <label for="defaultPriceDisplayCurrency">عرض الأسعار بـ</label>
-                        <select id="defaultPriceDisplayCurrency">
-                            <option value="both">الأساسية والثانوية معًا</option>
-                            <option value="primary">العملة الأساسية ($)</option>
-                            <option value="secondary">العملة الثانوية</option>
-                        </select>
-                        <small class="input-hint">عند تفعيل العملة الثانوية، يكون العرض بالعملتين افتراضيًا. وتُحوّل مبالغ سجل المبيعات بسعر الصرف وقت تسجيل كل عملية.</small>
-                    </div>
-                </section>
                 <button class="primary-button" id="saveCurrencySettings" type="button">حفظ إعدادات العملة</button>
                 <p class="form-error" id="currencySettingsStatus" role="status" aria-live="polite"></p>
             </section>
         </section>
     </div>
+
+    <dialog class="currency-unsaved-dialog" id="currencyUnsavedChangesDialog" aria-labelledby="currencyUnsavedChangesTitle" aria-describedby="currencyUnsavedChangesMessage">
+        <h2 id="currencyUnsavedChangesTitle">تغييرات غير محفوظة</h2>
+        <p id="currencyUnsavedChangesMessage">لديك تعديلات غير محفوظة. هل تريد حفظها قبل المتابعة؟</p>
+        <div class="currency-unsaved-dialog-actions">
+            <button class="currency-unsaved-save" id="saveCurrencyChangesBeforeExit" type="button">حفظ التعديلات</button>
+            <button class="currency-unsaved-exit" id="exitCurrencyChangesWithoutSaving" type="button">خروج دون حفظ</button>
+        </div>
+    </dialog>
 
     <div class="modal-backdrop category-create-backdrop" id="categoryCreateModal" hidden>
         <section class="modal category-create-modal" role="dialog" aria-modal="true" aria-labelledby="categoryCreateTitle">
@@ -969,14 +981,14 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
-    <script src="js/firebase-config.js?v=offline-guest-launch-2"></script>
+    <script src="js/firebase-config.js?v=auth-persistence-init-1"></script>
     <script src="js/guest-local-store.js?v=backup-guest-storage-1"></script>
     <script src="js/firestore-online-writes.js?v=offline-readonly-2"></script>
     <script src="js/mob-admin-helpers.js?v=single-user-audit-1"></script>
     <script src="js/user-backup-helpers.js?v=backup-summary-count-3"></script>
     <script src="js/pricingHelpers.js?v=pricing-helper-cleanup-1"></script>
     <script src="js/invoice-renderer.js?v=invoice-number-no-prefix-1"></script>
-    <script src="js/mob-admin.js?v=offline-guest-launch-2"></script>
+    <script src="js/mob-admin.js?v=bulk-row-conflict-feedback-1"></script>
     <script src="js/balance-verification.js?v=cash-reconciliation-help-1"></script>
 </body>
 </html>

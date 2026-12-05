@@ -64,6 +64,8 @@
     var SOURCE = 'mob-admin';
     var accountProfile = { uid: '', displayName: '', phoneNumber: '' };
     var pendingRegistrationProfile = null;
+    var pendingRegistrationProfileWrite = null;
+    var pendingRegistrationProfileWarningUid = '';
     var accountCompanyProfile = { name: '', offerings: '', details: '', address: '', contacts: [], socialLinks: [] };
     var COMPANY_SOCIAL_PLATFORMS = [
         { id: 'facebook', name: 'فيسبوك', icon: 'fa-facebook-f' },
@@ -105,6 +107,7 @@
         secondSalePricePercent: null
     };
     var currency = Object.assign({}, DEFAULT_CURRENCY);
+    var pendingCurrencySettingsAction = null;
     var selectedItem = null;
     var editingSale = null;
     var editingInvoice = null;
@@ -605,11 +608,12 @@
         normalized.secondaryCurrencyName = name || DEFAULT_CURRENCY.secondaryCurrencyName;
         normalized.secondaryCurrencySymbol = normalized.secondaryCurrencyName;
         normalized.exchangeRate = Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_CURRENCY.exchangeRate;
-        normalized.defaultPurchaseCurrency = saved.defaultPurchaseCurrency === 'secondary' || (!saved.defaultPurchaseCurrency && saved.defaultInputCurrency === 'secondary') ? 'secondary' : 'primary';
-        normalized.defaultSaleCurrency = saved.defaultSaleCurrency === 'secondary' ? 'secondary' : 'primary';
+        var savedPurchaseCurrency = saved.defaultPurchaseCurrency || saved.defaultInputCurrency;
+        normalized.defaultPurchaseCurrency = savedPurchaseCurrency === 'secondary' || (!savedPurchaseCurrency && normalized.secondaryCurrencyEnabled) ? 'secondary' : 'primary';
+        normalized.defaultSaleCurrency = saved.defaultSaleCurrency === 'secondary' || (!saved.defaultSaleCurrency && normalized.secondaryCurrencyEnabled) ? 'secondary' : 'primary';
         normalized.defaultPriceDisplayCurrency = ['primary', 'secondary', 'both'].includes(saved.defaultPriceDisplayCurrency)
             ? saved.defaultPriceDisplayCurrency
-            : (normalized.secondaryCurrencyEnabled ? 'both' : 'primary');
+            : (normalized.secondaryCurrencyEnabled ? 'secondary' : 'primary');
         normalized.secondSalePriceEnabled = saved.secondSalePriceEnabled === true;
         normalized.secondSalePriceName = String(saved.secondSalePriceName || DEFAULT_CURRENCY.secondSalePriceName).trim() || DEFAULT_CURRENCY.secondSalePriceName;
         normalized.secondSalePriceMode = ['increase', 'decrease', 'manual'].includes(saved.secondSalePriceMode) ? saved.secondSalePriceMode : 'manual';
@@ -1027,10 +1031,6 @@
         var enabled = $('secondaryCurrencyEnabled').checked;
         var name = $('secondaryCurrencyName').value.trim() || secondaryCurrencyName();
         $('secondaryCurrencySettings').hidden = !enabled;
-        if (!enabled && $('currencyDisplayTab').getAttribute('aria-selected') === 'true') {
-            activateCurrencyTab($('currencySecondaryTab'));
-        }
-        $('currencyDisplayTab').hidden = !enabled;
         document.querySelectorAll('[data-default-currency]').forEach(function (select) {
             select.disabled = !enabled;
             var secondaryOption = select.querySelector('option[value="secondary"]');
@@ -1052,6 +1052,12 @@
         refreshAppSelects($('currencySettingsModal'));
     }
 
+    function updateCurrencySaveButtonLabel() {
+        $('saveCurrencySettings').textContent = $('secondSalePricePanel').hidden
+            ? 'حفظ إعدادات العملة'
+            : 'حفظ إعدادات السعر الإضافي';
+    }
+
     function activateCurrencyTab(tab) {
         var tabs = $('currencySettingsPanel').querySelectorAll('[data-currency-tab]');
         tabs.forEach(function (button) {
@@ -1062,6 +1068,7 @@
             var panel = $(button.dataset.currencyTab);
             if (panel) panel.hidden = !active;
         });
+        updateCurrencySaveButtonLabel();
     }
 
     function renderCurrencySettings() {
@@ -1076,9 +1083,77 @@
         $('secondSalePriceMode').value = currency.secondSalePriceMode;
         $('secondSalePricePercent').value = currency.secondSalePricePercent === null ? '' : String(currency.secondSalePricePercent);
         updateCurrencySettingsControls();
+        updateCurrencySaveButtonLabel();
+    }
+
+    function normalizeCurrencyFormValue(value) {
+        var text = String(value).trim();
+        if (!text) return '';
+        var numericValue = Number(text);
+        return Number.isFinite(numericValue) ? numericValue : text;
+    }
+
+    function currencySettingsFormState() {
+        return {
+            secondaryCurrencyEnabled: $('secondaryCurrencyEnabled').checked,
+            secondaryCurrencyName: $('secondaryCurrencyName').value.trim(),
+            exchangeRate: normalizeCurrencyFormValue($('currencyExchangeRate').value),
+            defaultPurchaseCurrency: $('defaultPurchaseCurrency').value,
+            defaultSaleCurrency: $('defaultSaleCurrency').value,
+            defaultPriceDisplayCurrency: $('defaultPriceDisplayCurrency').value,
+            secondSalePriceEnabled: $('secondSalePriceEnabled').checked,
+            secondSalePriceName: $('secondSalePriceName').value.trim(),
+            secondSalePriceMode: $('secondSalePriceMode').value,
+            secondSalePricePercent: normalizeCurrencyFormValue($('secondSalePricePercent').value)
+        };
+    }
+
+    function savedCurrencySettingsFormState() {
+        return {
+            secondaryCurrencyEnabled: currency.secondaryCurrencyEnabled,
+            secondaryCurrencyName: currency.secondaryCurrencyName,
+            exchangeRate: currency.exchangeRate,
+            defaultPurchaseCurrency: currency.defaultPurchaseCurrency,
+            defaultSaleCurrency: currency.defaultSaleCurrency,
+            defaultPriceDisplayCurrency: currency.defaultPriceDisplayCurrency,
+            secondSalePriceEnabled: currency.secondSalePriceEnabled,
+            secondSalePriceName: currency.secondSalePriceName === DEFAULT_CURRENCY.secondSalePriceName ? '' : currency.secondSalePriceName,
+            secondSalePriceMode: currency.secondSalePriceMode,
+            secondSalePricePercent: currency.secondSalePricePercent === null ? '' : currency.secondSalePricePercent
+        };
+    }
+
+    function currencySettingsHaveUnsavedChanges() {
+        return JSON.stringify(currencySettingsFormState()) !== JSON.stringify(savedCurrencySettingsFormState());
+    }
+
+    function requestCurrencySettingsAction(action) {
+        if ($('saveCurrencySettings').disabled) return;
+        if (!currencySettingsHaveUnsavedChanges()) {
+            action();
+            return;
+        }
+        pendingCurrencySettingsAction = action;
+        $('currencyUnsavedChangesDialog').showModal();
+    }
+
+    function resolveCurrencySettingsAction(saveChanges) {
+        var action = pendingCurrencySettingsAction;
+        pendingCurrencySettingsAction = null;
+        $('currencyUnsavedChangesDialog').close();
+        if (saveChanges) {
+            saveCurrencySettings().then(function (saved) {
+                if (saved && action) action();
+            });
+            return;
+        }
+        renderCurrencySettings();
+        $('currencySettingsStatus').textContent = '';
+        if (action) action();
     }
 
     async function saveCurrencySettings() {
+        var settingsLabel = $('secondSalePricePanel').hidden ? 'إعدادات العملة' : 'إعدادات السعر الإضافي';
         var secondaryEnabled = $('secondaryCurrencyEnabled').checked;
         var name = $('secondaryCurrencyName').value.trim();
         var rate = Number($('currencyExchangeRate').value);
@@ -1086,13 +1161,13 @@
             $('currencySettingsStatus').textContent = 'أدخل اسم العملة الثانوية';
             activateCurrencyTab($('currencySecondaryTab'));
             $('secondaryCurrencyName').focus();
-            return;
+            return false;
         }
         if (secondaryEnabled && (!Number.isFinite(rate) || rate <= 0)) {
             $('currencySettingsStatus').textContent = 'أدخل سعر الصرف';
             activateCurrencyTab($('currencySecondaryTab'));
             $('currencyExchangeRate').focus();
-            return;
+            return false;
         }
         var secondPriceEnabled = $('secondSalePriceEnabled').checked;
         var secondPriceMode = $('secondSalePriceMode').value;
@@ -1103,7 +1178,7 @@
             $('currencySettingsStatus').textContent = 'أدخل اسم السعر الإضافي';
             activateCurrencyTab($('secondSalePriceTab'));
             $('secondSalePriceName').focus();
-            return;
+            return false;
         }
         if (secondPriceEnabled && secondPriceMode !== 'manual' &&
             (!Number.isFinite(secondPricePercent) || secondPricePercent <= 0 || (secondPriceMode === 'decrease' && secondPricePercent > 100))) {
@@ -1112,11 +1187,11 @@
                 : 'أدخل نسبة أكبر من صفر';
             activateCurrencyTab($('secondSalePriceTab'));
             $('secondSalePricePercent').focus();
-            return;
+            return false;
         }
         var button = $('saveCurrencySettings');
         button.disabled = true;
-        $('currencySettingsStatus').textContent = 'جارٍ حفظ إعدادات العملة...';
+        $('currencySettingsStatus').textContent = 'جارٍ حفظ ' + settingsLabel + '...';
         var previousSettings = Object.assign({}, currency);
         var settings = normalizeCurrencySettings({
             secondaryCurrencyEnabled: secondaryEnabled,
@@ -1144,10 +1219,12 @@
             renderHistory();
             if (!$('inventoryDashboardModal').hidden) renderInventoryDashboard();
             saveCache();
-            $('currencySettingsStatus').textContent = 'تم حفظ إعدادات العملة' + (logSaved ? '' : '، لكن تعذر تسجيل العملية');
+            $('currencySettingsStatus').textContent = 'تم حفظ ' + settingsLabel + (logSaved ? '' : '، لكن تعذر تسجيل العملية');
+            return true;
         } catch (error) {
             console.error('Unable to save currency settings:', error);
-            $('currencySettingsStatus').textContent = 'تعذر حفظ إعدادات العملة';
+            $('currencySettingsStatus').textContent = 'تعذر حفظ ' + settingsLabel;
+            return false;
         } finally {
             button.disabled = false;
         }
@@ -1815,6 +1892,7 @@
 
     function updateBulkProductRowStatus(row, draft) {
         var conflict = bulkProductDuplicateConflict(draft);
+        var feedback = row.querySelector('.bulk-product-row-feedback');
         var error = row.querySelector('.bulk-product-row-error');
         var useExistingButton = row.querySelector('.bulk-product-use-existing');
         var belowCostWarning = row.querySelector('.bulk-product-below-cost-warning');
@@ -1822,6 +1900,7 @@
         var hasBelowCost = bulkProductHasBelowCost(draft);
         row.classList.toggle('has-below-cost', hasBelowCost);
         row.classList.toggle('has-product-conflict', Boolean(conflict));
+        if (feedback) feedback.hidden = !message;
         if (error) {
             error.textContent = message;
             error.hidden = !message;
@@ -4408,11 +4487,25 @@
     }
 
     function openModal(id) {
+        if (!$('currencySettingsModal').hidden && id !== 'currencySettingsModal') {
+            requestCurrencySettingsAction(function () {
+                closeModal('currencySettingsModal');
+                openModal(id);
+            });
+            return;
+        }
         $(id).hidden = false;
         if (id === 'invoiceDetailsModal') $('invoiceDetailsModal').removeAttribute('aria-hidden');
         document.body.style.overflow = 'hidden';
     }
     function closeModal(id) {
+        if (id === 'currencySettingsModal') {
+            if ($('saveCurrencySettings').disabled) return false;
+            if (currencySettingsHaveUnsavedChanges()) {
+                requestCurrencySettingsAction(function () { closeModal(id); });
+                return false;
+            }
+        }
         if (id === 'accountModal') {
             $('passwordChangeForm').reset();
             $('passwordChangeStatus').textContent = '';
@@ -8759,6 +8852,88 @@
         renderAccountProfile(user);
     }
 
+    function pendingRegistrationProfileKey(uid) {
+        return localStateKey('pending-registration-profile-v1', uid);
+    }
+
+    async function storePendingRegistrationProfile(user, displayName, phoneNumber) {
+        var pendingProfile = { uid: user.uid, displayName: displayName, phoneNumber: phoneNumber };
+        pendingRegistrationProfile = pendingProfile;
+        try {
+            await window.XMetalGuestLocalStore.setLocalState(user.uid, pendingRegistrationProfileKey(user.uid), pendingProfile);
+        } catch (error) {
+            console.error('Unable to persist pending registration details locally:', error);
+            notify('تعذر حفظ بيانات التسجيل مؤقتًا؛ أكمل إدخال رمز الدعوة دون إغلاق التطبيق.');
+        }
+    }
+
+    async function persistPendingRegistrationProfile(user) {
+        if (!user || user.isAnonymous || !db || approvedAuthUid !== user.uid ||
+            offlineReadOnlyMode || navigator.onLine === false) return false;
+        if (pendingRegistrationProfileWrite && pendingRegistrationProfileWrite.uid === user.uid) {
+            return pendingRegistrationProfileWrite.promise;
+        }
+
+        var operation = (async function () {
+            try {
+                var pendingProfile = pendingRegistrationProfile && pendingRegistrationProfile.uid === user.uid
+                    ? pendingRegistrationProfile
+                    : await window.XMetalGuestLocalStore.getLocalState(user.uid, pendingRegistrationProfileKey(user.uid));
+                if (!pendingProfile || pendingProfile.uid !== user.uid) return false;
+                var displayName = String(pendingProfile.displayName || '').trim();
+                var phoneNumber = String(pendingProfile.phoneNumber || '').trim();
+                if (!displayName || !phoneNumber) return false;
+
+                var profileReference = db.collection('users').doc(user.uid);
+                var profileSnapshot = await profileReference.get({ source: 'server' });
+                if (!isCurrentAuthUser(user.uid) || approvedAuthUid !== user.uid) return false;
+                var savedProfile = profileSnapshot.exists ? profileSnapshot.data() || {} : {};
+                if (String(savedProfile.displayName || '').trim() && String(savedProfile.phoneNumber || '').trim()) {
+                    accountProfile = {
+                        uid: user.uid,
+                        displayName: String(savedProfile.displayName || ''),
+                        phoneNumber: String(savedProfile.phoneNumber || '')
+                    };
+                    accountProfileLoadError = '';
+                    if (!accountCompanyProfileDirty) {
+                        accountCompanyProfile = normalizeAccountCompanyProfile(savedProfile.companyProfile);
+                        renderAccountCompanyProfile();
+                    }
+                    await saveAccountProfileCache(user);
+                    renderAccountProfile(user);
+                } else {
+                    await persistAccountProfile(user, displayName, phoneNumber, !profileSnapshot.exists);
+                }
+
+                if (!isCurrentAuthUser(user.uid)) return false;
+                if (pendingRegistrationProfile && pendingRegistrationProfile.uid === user.uid) {
+                    pendingRegistrationProfile = null;
+                }
+                try {
+                    await window.XMetalGuestLocalStore.deleteLocalState(user.uid, pendingRegistrationProfileKey(user.uid));
+                } catch (error) {
+                    console.error('Unable to clear the saved registration details:', error);
+                }
+                pendingRegistrationProfileWarningUid = '';
+                return true;
+            } catch (error) {
+                console.error('Unable to persist the new account profile:', error);
+                if (pendingRegistrationProfileWarningUid !== user.uid) {
+                    pendingRegistrationProfileWarningUid = user.uid;
+                    notify('تم تفعيل الحساب، لكن تعذر حفظ بيانات الاسم والهاتف. أعد المحاولة من قسم بياناتك.');
+                }
+                return false;
+            }
+        })();
+        var operationState = { uid: user.uid, promise: operation };
+        pendingRegistrationProfileWrite = operationState;
+        try {
+            return await operation;
+        } finally {
+            if (pendingRegistrationProfileWrite === operationState) pendingRegistrationProfileWrite = null;
+        }
+    }
+
     function accountSaveErrorMessage(error) {
         console.error('Unable to save account profile:', error);
         if (error && error.code === 'permission-denied') return 'تعذر حفظ البيانات؛ تحقق من صلاحيات Firestore للمستخدم.';
@@ -8887,7 +9062,7 @@
         try {
             var credential = await auth.createUserWithEmailAndPassword($('registerEmail').value.trim(), $('registerPassword').value);
             var createdUser = credential.user;
-            pendingRegistrationProfile = { uid: createdUser.uid, displayName: displayName, phoneNumber: phoneNumber };
+            await storePendingRegistrationProfile(createdUser, displayName, phoneNumber);
             $('registerPassword').type = 'password';
             $('registerPasswordConfirm').type = 'password';
             $('showRegisterPasswords').textContent = 'إظهار كلمة المرور';
@@ -8920,15 +9095,6 @@
             if (approvedAuthUid !== user.uid) {
                 showError('invitationCodeError', 'تعذر التحقق من اعتماد الحساب. أعد المحاولة.');
                 return;
-            }
-            if (pendingRegistrationProfile && pendingRegistrationProfile.uid === user.uid) {
-                try {
-                    await persistAccountProfile(user, pendingRegistrationProfile.displayName, pendingRegistrationProfile.phoneNumber, true);
-                    pendingRegistrationProfile = null;
-                } catch (error) {
-                    console.error('Invite accepted but profile initialization failed:', error);
-                    notify('تم تفعيل الحساب، لكن تعذر حفظ بيانات الاسم والهاتف. حدّث بياناتك من صفحة الحساب.');
-                }
             }
         } catch (error) {
             showError('invitationCodeError', invitationErrorMessage(error));
@@ -10099,19 +10265,24 @@
         renderCurrencySettings();
         openModal('currencySettingsModal');
     });
-    $('accountButton').addEventListener('click', function () {
+    $('accountButton').addEventListener('click', async function () {
         var user = auth && auth.currentUser;
         activateAccountTab($('accountUserTab'));
         $('companyProfileStatus').textContent = '';
         $('companyProfileStatus').classList.remove('is-error');
         renderAccountProfile(user);
         openModal('accountModal');
-        if (user) loadAccountProfile(user, true);
+        if (user) {
+            await persistPendingRegistrationProfile(user);
+            await loadAccountProfile(user, true);
+        }
     });
     $('secondaryCurrencyEnabled').addEventListener('change', function () {
         if (this.checked) {
             $('currencyExchangeRate').value = '';
-            if (!secondaryCurrencyEnabled()) $('defaultPriceDisplayCurrency').value = 'both';
+            $('defaultPurchaseCurrency').value = 'secondary';
+            $('defaultSaleCurrency').value = 'secondary';
+            $('defaultPriceDisplayCurrency').value = 'secondary';
         }
         updateCurrencySettingsControls();
     });
@@ -10121,9 +10292,29 @@
     $('secondSalePriceName').addEventListener('input', updateSecondSalePriceExample);
     $('secondSalePricePercent').addEventListener('input', updateSecondSalePriceExample);
     $('saveCurrencySettings').addEventListener('click', saveCurrencySettings);
+    $('saveCurrencyChangesBeforeExit').addEventListener('click', function () {
+        resolveCurrencySettingsAction(true);
+    });
+    $('exitCurrencyChangesWithoutSaving').addEventListener('click', function () {
+        resolveCurrencySettingsAction(false);
+    });
+    $('currencyUnsavedChangesDialog').addEventListener('cancel', function () {
+        pendingCurrencySettingsAction = null;
+    });
+    $('currencyUnsavedChangesDialog').addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        pendingCurrencySettingsAction = null;
+        this.close();
+    });
     $('currencySettingsPanel').querySelector('[role="tablist"]').addEventListener('click', function (event) {
         var tab = event.target.closest('[data-currency-tab]');
-        if (tab) activateCurrencyTab(tab);
+        if (!tab || tab.getAttribute('aria-selected') === 'true') return;
+        requestCurrencySettingsAction(function () {
+            activateCurrencyTab(tab);
+            tab.focus();
+        });
     });
     $('currencySettingsPanel').querySelector('[role="tablist"]').addEventListener('keydown', function (event) {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -10133,8 +10324,10 @@
         event.preventDefault();
         var direction = event.key === 'ArrowRight' ? 1 : -1;
         var next = tabs[(current + direction + tabs.length) % tabs.length];
-        activateCurrencyTab(next);
-        next.focus();
+        requestCurrencySettingsAction(function () {
+            activateCurrencyTab(next);
+            next.focus();
+        });
     });
     $('toggleCategoriesButton').addEventListener('click', toggleCategoriesEnabled);
     $('categorySettingsPanel').querySelector('[role="tablist"]').addEventListener('click', function (event) {
@@ -10208,12 +10401,18 @@
     });
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape') return;
+        if ($('currencyUnsavedChangesDialog').open) return;
         if (!$('accountModal').hidden) closeModal('accountModal');
         else if (!$('categoryEditModal').hidden) closeModal('categoryEditModal');
         else if (!$('categoryCreateModal').hidden) closeModal('categoryCreateModal');
         else if (!$('categorySettingsModal').hidden) closeModal('categorySettingsModal');
         else if (!$('currencySettingsModal').hidden) closeModal('currencySettingsModal');
         else if (!$('settingsModal').hidden) closeModal('settingsModal');
+    });
+    window.addEventListener('beforeunload', function (event) {
+        if ($('currencySettingsModal').hidden || !currencySettingsHaveUnsavedChanges()) return;
+        event.preventDefault();
+        event.returnValue = '';
     });
     $('productsGrid').addEventListener('click', function (event) {
         var purchasePriceToggle = event.target.closest('.purchase-price-visibility');
@@ -10507,7 +10706,7 @@
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
             saveUiState();
-        } else if (auth && auth.currentUser) {
+        } else if (authStateObserved && auth && auth.currentUser) {
             applyAuthState(auth.currentUser, true);
         }
     });
@@ -10569,6 +10768,7 @@
             }
             $('loginScreen').hidden = true;
             if (approvedAuthUid === currentUser.uid && !forceCheck) {
+                await persistPendingRegistrationProfile(currentUser);
                 $('invitationGateScreen').hidden = true;
                 setGuestTrialNoticeVisible(currentUser.isAnonymous);
                 $('appShell').hidden = false;
@@ -10579,6 +10779,7 @@
             if (approvedAuthUid === currentUser.uid && forceCheck && !currentUser.isAnonymous &&
                 !offlineReadOnlyMode && navigator.onLine &&
                 Date.now() - lastAccountAccessCheckAt < ACCOUNT_ACCESS_CHECK_INTERVAL) {
+                await persistPendingRegistrationProfile(currentUser);
                 $('invitationGateScreen').hidden = true;
                 $('appShell').hidden = false;
                 try { await refreshPrimaryData(false); }
@@ -10662,6 +10863,7 @@
                         notify('تعذر حفظ حالة التحقق محليًا؛ قد يتطلب فتح التطبيق اتصالًا بالإنترنت.');
                     }
                 }
+                await persistPendingRegistrationProfile(currentUser);
                 $('invitationGateScreen').hidden = true;
                 setGuestTrialNoticeVisible(currentUser.isAnonymous);
                 $('appShell').hidden = false;
@@ -10763,39 +10965,26 @@
             applyAuthState(restoreOfflineGuestIfNeeded());
             return;
         }
-
-        auth.onAuthStateChanged(function (user) {
-            authStateObserved = true;
-            authStateResolved = true;
-            if (offlineGuestUser) {
-                if (!user || user.isAnonymous) return;
-                offlineGuestUser = null;
-                auth = firebaseAuth;
-                clearOfflineGuestUid();
-            }
-            applyAuthState(user || restoreOfflineGuestIfNeeded());
-        });
-
-        if (auth.currentUser) {
-            authStateObserved = true;
-            authStateResolved = true;
-            applyAuthState(auth.currentUser);
-            return;
-        }
-
-        setTimeout(function () {
-            if (!authStateObserved) {
+        try {
+            // Firebase's initial observer callback is authoritative; currentUser may be null during restoration.
+            auth.onAuthStateChanged(function (user) {
                 authStateObserved = true;
                 authStateResolved = true;
-                applyAuthState(auth.currentUser || restoreOfflineGuestIfNeeded());
-            }
-        }, 3500);
+                if (offlineGuestUser) {
+                    if (!user || user.isAnonymous) return;
+                    offlineGuestUser = null;
+                    auth = firebaseAuth;
+                    clearOfflineGuestUid();
+                }
+                applyAuthState(user || restoreOfflineGuestIfNeeded());
+            });
+        } catch (error) {
+            authObserverStarted = false;
+            console.error('Unable to initialize the Firebase Auth observer:', error);
+        }
     }
 
-    Promise.race([
-        Promise.resolve(window.firebaseAuthPersistenceReady),
-        new Promise(function (resolve) { setTimeout(resolve, 1200); })
-    ]).then(observeAuthState).catch(observeAuthState);
+    observeAuthState();
 
     window.addEventListener('offline', function () {
         if (auth && auth.currentUser) return;
@@ -10804,14 +10993,12 @@
     });
 
     window.addEventListener('pageshow', function () {
-        if (auth && auth.currentUser) {
-            authStateObserved = true;
-            authStateResolved = true;
-            applyAuthState(auth.currentUser, true);
-            return;
-        }
         if (!authStateObserved) {
             observeAuthState();
+            return;
+        }
+        if (auth && auth.currentUser) {
+            applyAuthState(auth.currentUser, true);
         }
     });
 
@@ -10868,10 +11055,6 @@
         if (!document.hidden) {
             if (!authStateObserved) {
                 observeAuthState();
-            } else if ((auth && auth.currentUser ? auth.currentUser.uid : null) !== appliedAuthUid) {
-                authStateObserved = true;
-                authStateResolved = true;
-                applyAuthState(auth ? auth.currentUser : null);
             }
         }
     });

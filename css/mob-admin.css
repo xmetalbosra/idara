@@ -967,6 +967,22 @@ html { overflow-y: overlay; scrollbar-color: transparent transparent; scrollbar-
 .second-sale-price-example.is-manual .second-sale-price-example-mode { padding-right: 6px; padding-left: 6px; font-size: .66rem; white-space: nowrap; }
 .currency-settings-fields input:disabled { opacity: .6; }
 .currency-settings h4 { margin: 16px 0 3px; font-size: .84rem; }
+.currency-settings-card { margin-top: 11px; padding: 11px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 3px 12px rgba(16, 25, 35, .045); }
+.currency-settings-card h4 { margin: 0 0 8px; color: var(--text); font-size: .82rem; }
+.currency-settings-card .currency-settings-fields, .currency-settings-card .currency-default-fields { gap: 0 10px; }
+.currency-default-fields select { min-height: 44px; }
+.currency-display-fields { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: 8px 10px; }
+.currency-display-fields > label { margin: 0; font-size: .76rem; }
+.currency-display-fields > select, .currency-display-fields > .app-select-control { grid-column: 2; grid-row: 1; min-width: 0; }
+.currency-display-fields > .input-hint { grid-column: 1 / -1; margin: 2px 0 0; line-height: 1.6; }
+.currency-unsaved-dialog { width: min(calc(100vw - 28px), 410px); padding: 21px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: 0 20px 55px rgba(0, 0, 0, .24); }
+.currency-unsaved-dialog::backdrop { background: rgba(15, 23, 42, .62); backdrop-filter: blur(2px); }
+.currency-unsaved-dialog h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.currency-unsaved-dialog p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.7; }
+.currency-unsaved-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 17px; }
+.currency-unsaved-dialog-actions button { min-width: 0; min-height: 44px; margin: 0; padding: 8px 10px; border-radius: 11px; font: inherit; font-size: .78rem; font-weight: 800; }
+.currency-unsaved-save { border: 0; background: var(--blue); color: #fff; }
+.currency-unsaved-exit { border: 1px solid var(--line); background: var(--surface); color: var(--text); }
 .sale-currency-input { position: relative; }
 .sale-currency-input input { padding-left: 46px; }
 .sale-currency-input button { position: absolute; top: 1px; bottom: 1px; left: 1px; width: 38px; min-height: 0; padding: 0; border: 0; border-right: 1px solid var(--line); border-radius: 11px 0 0 11px; background: var(--blue-bg); color: var(--blue); font-size: 1.05rem; font-weight: 900; }
