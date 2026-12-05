@@ -174,3 +174,48 @@ test('guest IndexedDB is persistent, atomic, UID-scoped, and rejects remote coll
     assert.equal(resetUsage.status, 'approved');
     assert.equal(Object.hasOwn(resetUsage, 'productCount'), false);
 });
+
+test('guest purchase-order serial counters are atomic, UID-scoped, and excluded from order history', async () => {
+    const uidA = `guest-orders-a-${randomUUID()}`;
+    const uidB = `guest-orders-b-${randomUUID()}`;
+    await Promise.all([localStore.ensureGuestAccount(uidA), localStore.ensureGuestAccount(uidB)]);
+    const ordersA = localStore.forUser(uidA).collection('users').doc(uidA).collection('purchaseOrders');
+    const ordersB = localStore.forUser(uidB).collection('users').doc(uidB).collection('purchaseOrders');
+    const counterA = ordersA.doc('_meta_purchase_order_counter');
+    const counterB = ordersB.doc('_meta_purchase_order_counter');
+
+    async function createOrder(collection, counter, id) {
+        return localStore.forUser(collection.uid).runTransaction(async (transaction) => {
+            const snapshot = await transaction.get(counter);
+            const serialNumber = (snapshot.exists ? snapshot.data().purchaseOrderCounter : 0) + 1;
+            transaction.set(counter, {
+                type: 'purchase-order-counter',
+                purchaseOrderCounter: serialNumber,
+                legacyOrderCount: 0,
+                updatedAt: Date.now()
+            });
+            transaction.set(collection.doc(id), {
+                recordType: 'purchaseOrder',
+                orderId: id,
+                serialNumber,
+                orderNumber: `طلبية شراء رقم ${serialNumber}`,
+                createdAt: Date.now(),
+                items: []
+            });
+            return serialNumber;
+        });
+    }
+
+    const serials = await Promise.all([
+        createOrder(ordersA, counterA, 'order-1'),
+        createOrder(ordersA, counterA, 'order-2')
+    ]);
+    assert.deepEqual(serials.sort((left, right) => left - right), [1, 2]);
+    assert.equal((await counterA.get()).data().purchaseOrderCounter, 2);
+    assert.equal((await counterB.get()).exists, false);
+    assert.deepEqual(
+        (await ordersA.orderBy('createdAt', 'asc').get()).docs.map((document) => document.id).sort(),
+        ['order-1', 'order-2']
+    );
+    assert.equal((await ordersB.orderBy('createdAt', 'asc').get()).docs.length, 0);
+});

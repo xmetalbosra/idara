@@ -42,6 +42,26 @@ test('registered product additions update one line instead of creating duplicate
     assert.equal(second[0].stockAtCreation, 2);
 });
 
+test('registered product additions use the recorded purchase price', () => {
+    const product = {
+        id: 'item-1',
+        name: 'مسجل',
+        quantity: 4,
+        purchasePrice: 3.25
+    };
+    const [line] = helpers.upsertRegisteredLine([], product, 2);
+    const [updatedLine] = helpers.upsertRegisteredLine([line], {
+        ...product,
+        purchasePrice: 4
+    }, 3);
+
+    assert.equal(line.unitPrice, 3.25);
+    assert.equal(line.lineTotal, 6.5);
+    assert.equal(updatedLine.quantity, 5);
+    assert.equal(updatedLine.unitPrice, 3.25);
+    assert.equal(updatedLine.lineTotal, 16.25);
+});
+
 test('a purchase price is required for completion while a zero price is valid', () => {
     const line = {
         registered: false,

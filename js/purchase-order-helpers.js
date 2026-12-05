@@ -91,7 +91,7 @@
             productCode: product.code || product.sku || product.barcode || product.productCode || '',
             stockAtCreation: product.quantity,
             quantity: addQuantity,
-            unitPrice: null
+            unitPrice: product.purchasePrice
         }));
         return next;
     }
