@@ -62,6 +62,22 @@ test('registered product additions use the recorded purchase price', () => {
     assert.equal(updatedLine.lineTotal, 16.25);
 });
 
+test('secondary-currency purchase prices below one primary cent retain their value', () => {
+    const exchangeRate = 15500;
+    const [line] = helpers.upsertRegisteredLine([], {
+        id: 'item-secondary-price',
+        name: 'منتج بسعر ثانوي',
+        quantity: 1,
+        purchasePrice: 1 / exchangeRate
+    }, 1);
+    const summary = helpers.summarize([line]);
+
+    assert.notEqual(line.unitPrice, 0);
+    assert.equal(Math.round(line.unitPrice * exchangeRate * 100) / 100, 1);
+    assert.equal(Math.round(line.lineTotal * exchangeRate * 100) / 100, 1);
+    assert.equal(Math.round(summary.knownTotal * exchangeRate * 100) / 100, 1);
+});
+
 test('a purchase price is required for completion while a zero price is valid', () => {
     const line = {
         registered: false,
@@ -117,6 +133,21 @@ test('line totals and summary amounts are rounded to currency precision', () => 
 
     assert.equal(line.lineTotal, 0.3);
     assert.equal(helpers.summarize([line]).knownTotal, 0.3);
+});
+
+test('derived secondary-currency input removes floating-point display noise', () => {
+    const exchangeRate = 15500;
+    const line = helpers.normalizeLine({
+        registered: true,
+        productId: 'item-1',
+        productName: 'منتج',
+        quantity: 1,
+        unitPrice: 1 / exchangeRate,
+        priceCurrencyMode: 'secondary',
+        unitPriceExchangeRate: exchangeRate
+    });
+
+    assert.equal(String(helpers.roundMoney(line.unitPrice * exchangeRate)), '1');
 });
 
 test('long orders paginate every row without clipping rows to the page limit', () => {

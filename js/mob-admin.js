@@ -8518,7 +8518,8 @@
         if (entered !== null) return String(entered);
         var rate = Number(line.unitPriceExchangeRate || purchaseOrderExchangeRate);
         if (!Number.isFinite(rate) || rate <= 0) rate = 1;
-        return String(line.priceCurrencyMode === 'secondary' ? line.unitPrice * rate : line.unitPrice);
+        var inputValue = line.priceCurrencyMode === 'secondary' ? line.unitPrice * rate : line.unitPrice;
+        return String(purchaseOrderHelpers.roundMoney(inputValue));
     }
 
     function purchaseOrderMetricMarkup(label, value, className) {
@@ -9137,9 +9138,7 @@
                 var rate = Number(line.unitPriceExchangeRate || purchaseOrderExchangeRate);
                 if (!Number.isFinite(rate) || rate <= 0) rate = 1;
                 line.unitPriceInput = inputPrice;
-                line.unitPrice = purchaseOrderHelpers.roundMoney(
-                    line.priceCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice
-                );
+                line.unitPrice = line.priceCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice;
                 line.unitPriceExchangeRate = rate;
                 line.priceInputInvalid = false;
                 delete line.priceRequiredMissing;
@@ -9215,7 +9214,7 @@
         if (!Number.isFinite(rate) || rate <= 0) rate = 1;
         var unitPrice = inputPrice === null
             ? null
-            : purchaseOrderHelpers.roundMoney(purchaseOrderCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice);
+            : purchaseOrderCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice;
         try {
             purchaseOrderLines.push(purchaseOrderHelpers.normalizeLine({
                 lineId: 'unregistered-' + (window.crypto && window.crypto.randomUUID

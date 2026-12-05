@@ -11,6 +11,10 @@
         return Math.round((value + Number.EPSILON) * 100) / 100;
     }
 
+    function preciseAmount(value) {
+        return Number(value.toFixed(12));
+    }
+
     function normalizeLine(line) {
         if (!line || typeof line !== 'object' || Array.isArray(line)) {
             throw new Error('بيانات صنف طلب الشراء غير صالحة.');
@@ -25,7 +29,8 @@
         if (quantity === null || quantity <= 0) throw new Error('يجب أن تكون الكمية المطلوبة أكبر من صفر.');
         if (unitPrice !== null && unitPrice < 0) throw new Error('لا يمكن أن يكون سعر الشراء سالبًا.');
 
-        var lineTotal = unitPrice === null ? null : roundMoney(quantity * unitPrice);
+        var normalizedUnitPrice = unitPrice === null ? null : preciseAmount(unitPrice);
+        var lineTotal = normalizedUnitPrice === null ? null : preciseAmount(quantity * normalizedUnitPrice);
         if (lineTotal !== null && !Number.isFinite(lineTotal)) {
             throw new Error('إجمالي سعر الصنف يتجاوز القيمة المسموح بها.');
         }
@@ -37,7 +42,7 @@
             productCode: String(line.productCode || '').trim(),
             stockAtCreation: finiteNumber(line.stockAtCreation),
             quantity: quantity,
-            unitPrice: unitPrice === null ? null : roundMoney(unitPrice),
+            unitPrice: normalizedUnitPrice,
             unitPriceInput: finiteNumber(line.unitPriceInput),
             unitPriceExchangeRate: finiteNumber(line.unitPriceExchangeRate),
             priceCurrencyMode: line.priceCurrencyMode === 'secondary' ? 'secondary' : 'primary',
@@ -154,9 +159,9 @@
         result.pricedUnregisteredQuantity = Math.round((result.pricedUnregisteredQuantity + Number.EPSILON) * 100) / 100;
         result.unpricedRegisteredQuantity = Math.round((result.unpricedRegisteredQuantity + Number.EPSILON) * 100) / 100;
         result.unpricedUnregisteredQuantity = Math.round((result.unpricedUnregisteredQuantity + Number.EPSILON) * 100) / 100;
-        result.pricedRegisteredTotal = roundMoney(result.pricedRegisteredTotal);
-        result.pricedUnregisteredTotal = roundMoney(result.pricedUnregisteredTotal);
-        result.knownTotal = roundMoney(result.knownTotal);
+        result.pricedRegisteredTotal = preciseAmount(result.pricedRegisteredTotal);
+        result.pricedUnregisteredTotal = preciseAmount(result.pricedUnregisteredTotal);
+        result.knownTotal = preciseAmount(result.knownTotal);
         return result;
     }
 

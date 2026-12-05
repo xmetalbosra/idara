@@ -1,4 +1,4 @@
-const CACHE_NAME = 'idara-mob-admin-sall-8001c-v390';
+const CACHE_NAME = 'idara-mob-admin-sall-8001c-v392';
 const APP_SHELL = [
     './',
     './index.html',
@@ -9,9 +9,9 @@ const APP_SHELL = [
     './js/user-backup-helpers.js?v=backup-summary-count-3',
     './js/pricingHelpers.js?v=pricing-helper-cleanup-1',
     './js/invoice-renderer.js?v=invoice-number-no-prefix-1',
-    './js/purchase-order-helpers.js?v=purchase-order-default-price-dropdown-2',
+    './js/purchase-order-helpers.js?v=purchase-order-currency-precision-1',
     './js/purchase-order-renderer.js?v=purchase-order-ux-1',
-    './js/mob-admin.js?v=account-verification-readonly-fix-1',
+    './js/mob-admin.js?v=purchase-order-currency-input-display-1',
     './js/balance-verification.js?v=cash-reconciliation-help-1',
     './js/firebase-config.js?v=auth-persistence-init-1',
     './js/guest-local-store.js?v=purchase-orders-1',
