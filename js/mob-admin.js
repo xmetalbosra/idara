@@ -2101,6 +2101,74 @@
         if (input) input.focus();
     }
 
+    function appendBulkProductDraft(modal) {
+        if (bulkProductDrafts.length >= MAX_BULK_PRODUCTS) return null;
+        var draft = createBulkProductDraft();
+        bulkProductDrafts.push(draft);
+        renderBulkProductRows(modal);
+        return draft;
+    }
+
+    function isEnterNavigationField(field) {
+        if (!field || field.disabled || field.readOnly || field.tabIndex < 0 ||
+            field.closest('[hidden], [aria-hidden="true"]')) return false;
+        var isCustomSelectTrigger = field.matches('.app-select-trigger');
+        if (!isCustomSelectTrigger && field.tagName !== 'INPUT' && field.tagName !== 'SELECT' && field.tagName !== 'TEXTAREA') return false;
+        var type = String(field.type || '').toLowerCase();
+        if (!isCustomSelectTrigger && ['hidden', 'file', 'button', 'submit', 'reset', 'image', 'search', 'checkbox', 'radio', 'range', 'color'].indexOf(type) !== -1) return false;
+        var style = window.getComputedStyle(field);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+    }
+
+    function focusFirstBulkProductField(modal, draft) {
+        var row = Array.from(modal.querySelectorAll('.bulk-product-row')).find(function (entry) {
+            return entry.dataset.bulkProductRow === draft.id;
+        });
+        if (!row) return false;
+        var field = Array.from(row.querySelectorAll('input, select, textarea, .app-select-trigger')).find(isEnterNavigationField);
+        if (!field) return false;
+        field.focus();
+        return true;
+    }
+
+    function handleEnterToNextField(event) {
+        if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+            event.repeat || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+        var field = event.target;
+        if (!field || !field.matches || !field.matches('input, select') || !isEnterNavigationField(field)) return;
+
+        var modal = field.closest('#locationEditModal');
+        var bulkField = field.closest('[data-bulk-product-field]');
+        if (modal && modal.dataset.mode === 'create' && modal.dataset.productEntryMode === 'bulk' &&
+            bulkField && bulkField.dataset.bulkProductField === 'quantity') {
+            var currentIndex = bulkProductDrafts.findIndex(function (draft) {
+                return draft.id === bulkField.dataset.bulkProductId;
+            });
+            if (currentIndex !== -1) {
+                event.preventDefault();
+                var nextDraft = bulkProductDrafts[currentIndex + 1] || appendBulkProductDraft(modal);
+                if (nextDraft) {
+                    focusFirstBulkProductField(modal, nextDraft);
+                    return;
+                }
+                modal.querySelector('#bulkProductError').textContent =
+                    'وصلت الإضافة إلى الحد الأقصى وهو ' + MAX_BULK_PRODUCTS + ' منتجًا.';
+                modal.querySelector('#bulkProductSave').focus();
+                return;
+            }
+        }
+
+        var scope = field.form || field.closest('[role="dialog"], .modal-backdrop, .location-edit-modal, .login-screen') || document;
+        var fields = Array.from(scope.querySelectorAll('input, select, textarea, .app-select-trigger')).filter(isEnterNavigationField);
+        var currentFieldIndex = fields.indexOf(field);
+        if (currentFieldIndex !== -1 && fields[currentFieldIndex + 1]) {
+            event.preventDefault();
+            fields[currentFieldIndex + 1].focus();
+        }
+    }
+
+    document.addEventListener('keydown', handleEnterToNextField);
+
     function setProductEntryMode(modal, mode) {
         var bulkMode = modal.dataset.mode === 'create' && mode === 'bulk';
         modal.dataset.productEntryMode = bulkMode ? 'bulk' : 'single';
@@ -2501,11 +2569,8 @@
             renderBulkProductRows(modal);
         });
         modal.querySelector('#addBulkProductRow').addEventListener('click', function () {
-            if (bulkProductDrafts.length >= MAX_BULK_PRODUCTS) return;
-            bulkProductDrafts.push(createBulkProductDraft());
-            renderBulkProductRows(modal);
-            var newRow = modal.querySelector('.bulk-product-row:last-child input');
-            if (newRow) newRow.focus();
+            var newDraft = appendBulkProductDraft(modal);
+            if (newDraft) focusFirstBulkProductField(modal, newDraft);
         });
         modal.querySelector('#bulkProductRows').addEventListener('click', function (event) {
             var currencyToggle = event.target.closest('[data-bulk-currency-toggle]');
