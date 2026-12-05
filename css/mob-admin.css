@@ -425,11 +425,17 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 .bulk-product-fields input[type="number"]::-webkit-inner-spin-button,
 .bulk-product-fields input[type="number"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 .bulk-product-fields input::placeholder { color: var(--muted); }
-.bulk-add-product-row { width: 100%; min-height: 40px; margin-top: 9px; border: 1px dashed var(--blue); border-radius: 10px; background: transparent; color: var(--blue); font: inherit; font-size: .72rem; font-weight: 800; }
+.bulk-add-product-row { width: 100%; min-height: 40px; margin-top: 9px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--blue) 35%, var(--line)); border-radius: 10px; background: var(--blue-bg); color: var(--blue); font: inherit; font-size: .72rem; font-weight: 800; transition: background-color .16s ease, border-color .16s ease; }
+.bulk-add-product-row:hover:not(:disabled) { border-color: var(--blue); background: color-mix(in srgb, var(--blue-bg) 75%, var(--surface)); }
+.bulk-add-product-row:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .bulk-add-product-row:disabled { opacity: .55; cursor: not-allowed; }
-.bulk-invoice-details { display: grid; gap: 9px; min-width: 0; margin-top: 14px; padding: 10px 12px 12px; border: 1px solid rgba(36,117,210,.3); border-radius: 12px; background: var(--surface); }
-.bulk-invoice-details-heading { margin: 0; color: var(--blue); font-size: .76rem; font-weight: 800; line-height: 1.4; }
-.bulk-invoice-details > .bulk-product-trader, .bulk-invoice-details > .bulk-product-note, .bulk-invoice-details > .bulk-invoice-reference-field { margin: 0; }
+.bulk-invoice-details { display: grid; gap: 0; min-width: 0; margin-top: 14px; overflow: hidden; border: 1px solid rgba(36,117,210,.3); border-radius: 12px; background: var(--surface); }
+.bulk-invoice-details-heading { margin: 0; }
+.bulk-invoice-details-toggle { border: 0; border-radius: 0; background: transparent; color: var(--blue); }
+.bulk-invoice-details-toggle:hover { border-color: transparent; background: color-mix(in srgb, var(--blue-bg) 55%, var(--surface)); }
+.bulk-invoice-details-content { display: grid; gap: 9px; padding: 0 12px 12px; }
+.bulk-invoice-details-content[hidden] { display: none; }
+.bulk-invoice-details-content > .bulk-product-trader, .bulk-invoice-details-content > .bulk-product-note, .bulk-invoice-details-content > .bulk-invoice-reference-field { margin: 0; }
 .bulk-product-note, .bulk-product-trader { display: grid; gap: 5px; margin-top: 12px; font-size: .74rem; font-weight: 700; }
 .bulk-product-note textarea { width: 100%; min-height: 40px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: .75rem; resize: none; }
 .bulk-product-trader input { width: 100%; min-height: 40px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: .75rem; }

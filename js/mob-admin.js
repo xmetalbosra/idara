@@ -2195,7 +2195,13 @@
 
     document.addEventListener('keydown', handleEnterToNextField);
 
+    function setBulkInvoiceDetailsExpanded(modal, expanded) {
+        modal.querySelector('#bulkInvoiceDetailsContent').hidden = !expanded;
+        modal.querySelector('#bulkInvoiceDetailsToggle').setAttribute('aria-expanded', String(expanded));
+    }
+
     function setProductEntryMode(modal, mode) {
+        setBulkInvoiceDetailsExpanded(modal, false);
         var bulkMode = modal.dataset.mode === 'create' && mode === 'bulk';
         modal.dataset.productEntryMode = bulkMode ? 'bulk' : 'single';
         modal.querySelector('#locationEditEntryModes').hidden = modal.dataset.mode !== 'create';
@@ -2324,7 +2330,7 @@
             '<div class="invoice-product-dropdown" id="bulkRegisteredProductDropdown" hidden><div class="invoice-product-search-sticky"><input id="bulkRegisteredProductSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="ابحث عن منتج مسجل" aria-label="ابحث عن منتج مسجل"></div><div class="invoice-product-choices" id="bulkRegisteredProductChoices" role="group" aria-label="اختر المنتجات المسجلة لزيادة كميتها"></div></div></div>' +
             '<div id="bulkProductRows" class="bulk-product-rows"></div>' +
             '<button type="button" id="addBulkProductRow" class="bulk-add-product-row">إضافة منتج آخر غير مسجل</button>' +
-            '<section class="bulk-invoice-details" aria-labelledby="bulkInvoiceDetailsHeading"><h3 id="bulkInvoiceDetailsHeading" class="bulk-invoice-details-heading">بيانات الفاتورة</h3>' +
+            '<section class="bulk-invoice-details" aria-labelledby="bulkInvoiceDetailsHeading"><h3 id="bulkInvoiceDetailsHeading" class="bulk-invoice-details-heading"><button class="invoice-product-dropdown-toggle bulk-invoice-details-toggle" id="bulkInvoiceDetailsToggle" type="button" aria-expanded="false" aria-controls="bulkInvoiceDetailsContent"><span>بيانات الفاتورة</span><span class="invoice-product-dropdown-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m7 10 5 5 5-5"></path></svg></span></button></h3><div id="bulkInvoiceDetailsContent" class="bulk-invoice-details-content" hidden>' +
             '<label class="bulk-product-trader" for="bulkProductTrader">اسم التاجر (اختياري)<input id="bulkProductTrader" type="text" maxlength="120" autocomplete="organization" placeholder="أدخل اسم التاجر"></label>' +
             '<label class="bulk-product-note" for="bulkProductNote">ملاحظة (اختيارية)<textarea id="bulkProductNote" maxlength="500" rows="1" placeholder="أضف ملاحظة للعملية"></textarea></label>' +
             '<div class="bulk-invoice-reference-field"><span class="bulk-invoice-reference-label">صورة مرجعية للفاتورة (اختيارية)</span>' +
@@ -2334,7 +2340,7 @@
             '<button type="button" class="admin-image-upload-button" id="bulkInvoiceGalleryButton"><i class="fas fa-images" aria-hidden="true"></i><span>الاستوديو</span></button></div>' +
             '<small class="bulk-invoice-reference-help">قم بتصوير الفاتورة إذا أردت للرجوع إليها عند الحاجة.</small>' +
             '<div id="bulkInvoiceReferenceImages" class="bulk-invoice-reference-images"></div>' +
-            '<small id="bulkInvoiceReferenceStatus" class="bulk-invoice-reference-status" role="status" aria-live="polite"></small></div></section>' +
+            '<small id="bulkInvoiceReferenceStatus" class="bulk-invoice-reference-status" role="status" aria-live="polite"></small></div></div></section>' +
             '<p class="form-error" id="bulkProductError" role="alert"></p></div>' +
             '<div class="location-edit-actions is-create bulk-product-actions"><div class="bulk-invoice-summary" role="group" aria-label="ملخص الفاتورة">' +
             '<div class="bulk-invoice-summary-stat"><span>إجمالي الأصناف</span><strong id="bulkInvoiceTotalProducts">0</strong></div>' +
@@ -2561,6 +2567,11 @@
             dropdown.hidden = !opening;
             this.setAttribute('aria-expanded', String(opening));
             if (opening) renderBulkRegisteredProductChoices(modal);
+        });
+        modal.querySelector('#bulkInvoiceDetailsToggle').addEventListener('click', function () {
+            var content = modal.querySelector('#bulkInvoiceDetailsContent');
+            var opening = content.hidden;
+            setBulkInvoiceDetailsExpanded(modal, opening);
         });
         modal.querySelector('#bulkRegisteredProductSearch').addEventListener('input', function () {
             renderBulkRegisteredProductChoices(modal);
