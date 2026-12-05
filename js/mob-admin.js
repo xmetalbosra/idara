@@ -2040,7 +2040,7 @@
         var currencyToggleLabel = field === 'purchasePrice' ? 'سعر الشراء' : 'سعر البيع';
         return '<label class="bulk-product-price-field" for="' + inputId + '"><span class="bulk-product-field-heading"><span class="bulk-product-' + currencyLabelId + '-label">' + label + '</span><span class="bulk-product-currency"><span data-bulk-product-currency-label="' + currencyField + '" data-bulk-product-id="' + productId + '">' + esc(currencyLabel(currencyMode)) + '</span></span>' +
             (field === 'salePrice' ? '<small class="admin-live-profit" data-bulk-product-profit> —</small>' : '') + '</span>' +
-            '<div class="admin-currency-input bulk-product-currency-input"><input id="' + inputId + '" type="number" min="0" step="any" inputmode="decimal" required data-bulk-product-field="' + field + '" data-bulk-product-id="' + productId + '" value="' + esc(draft[field]) + '">' +
+            '<div class="admin-currency-input bulk-product-currency-input"><input id="' + inputId + '" type="number" min="0" step="any" inputmode="decimal" enterkeyhint="next" required data-bulk-product-field="' + field + '" data-bulk-product-id="' + productId + '" value="' + esc(draft[field]) + '">' +
             '<button type="button" data-bulk-currency-toggle="' + currencyField + '" data-bulk-product-id="' + productId + '" aria-label="تبديل عملة ' + currencyToggleLabel + '" ' + (secondaryCurrencyEnabled() ? '' : 'hidden') + '>⇄</button></div>' +
             '<small class="admin-currency-preview bulk-product-currency-preview" data-bulk-currency-preview="' + field + '" aria-live="polite" hidden></small></label>';
     }
@@ -2053,7 +2053,7 @@
             var conflict = bulkProductDuplicateConflict(draft);
             var errorMessage = bulkProductRowErrorMessage(draft);
             var quantityId = 'bulkProductQuantity-' + draft.id;
-            var quantityInput = '<input id="' + esc(quantityId) + '" type="number" min="0" step="any" inputmode="decimal" required data-bulk-product-field="quantity" data-bulk-product-id="' + esc(draft.id) + '" value="' + esc(draft.quantity) + '"' +
+            var quantityInput = '<input id="' + esc(quantityId) + '" type="number" min="0" step="any" inputmode="decimal" enterkeyhint="next" required data-bulk-product-field="quantity" data-bulk-product-id="' + esc(draft.id) + '" value="' + esc(draft.quantity) + '"' +
                 (draft.isRegistered ? ' aria-label="الكمية المشتراة الجديدة"' : '') + '>';
             var registeredItem = draft.isRegistered
                 ? items.find(function (item) { return item && String(item.id) === String(draft.itemId); })
@@ -2069,7 +2069,7 @@
                 '<button type="button" class="bulk-product-use-existing" data-use-registered-product="' + esc(draft.id) + '"' + (conflict && conflict.type === 'registered' ? '' : ' hidden') + '>إضغط لتأكيده</button></div>' +
                 (draft.isRegistered || bulkProductDrafts.length > 1 ? '<button type="button" class="bulk-remove-product-row" data-remove-bulk-product="' + esc(draft.id) + '" aria-label="حذف المنتج ' + rowNumber + '"><i class="fas fa-trash" aria-hidden="true"></i><span>حذف</span></button>' : '') + '</header>' +
                 '<div class="bulk-product-fields">' +
-                '<label for="bulkProductName-' + esc(draft.id) + '"><span class="bulk-product-field-heading">اسم المنتج</span><input id="bulkProductName-' + esc(draft.id) + '" type="text" maxlength="200" autocomplete="off" required data-bulk-product-field="name" data-bulk-product-id="' + esc(draft.id) + '" value="' + esc(draft.name) + '"' + (draft.isRegistered ? ' readonly aria-readonly="true"' : '') + '></label>' +
+                '<label for="bulkProductName-' + esc(draft.id) + '"><span class="bulk-product-field-heading">اسم المنتج</span><input id="bulkProductName-' + esc(draft.id) + '" type="text" maxlength="200" autocomplete="off" enterkeyhint="next" required data-bulk-product-field="name" data-bulk-product-id="' + esc(draft.id) + '" value="' + esc(draft.name) + '"' + (draft.isRegistered ? ' readonly aria-readonly="true"' : '') + '></label>' +
                 bulkProductPriceFieldMarkup(draft, 'purchasePrice', 'سعر الشراء') +
                 bulkProductPriceFieldMarkup(draft, 'salePrice', 'سعر البيع') +
                 quantityField +
@@ -2131,31 +2131,57 @@
         return true;
     }
 
+    function focusNextBulkProductDraft(modal, bulkField) {
+        var currentIndex = bulkProductDrafts.findIndex(function (draft) {
+            return draft.id === bulkField.dataset.bulkProductId;
+        });
+        if (currentIndex === -1) return false;
+        var nextDraft = bulkProductDrafts[currentIndex + 1] || appendBulkProductDraft(modal);
+        if (nextDraft) {
+            focusFirstBulkProductField(modal, nextDraft);
+            return true;
+        }
+        modal.querySelector('#bulkProductError').textContent =
+            'وصلت الإضافة إلى الحد الأقصى وهو ' + MAX_BULK_PRODUCTS + ' منتجًا.';
+        modal.querySelector('#bulkProductSave').focus();
+        return true;
+    }
+
     function handleEnterToNextField(event) {
-        if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-            event.repeat || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat ||
+            event.altKey || event.ctrlKey || event.metaKey) return;
+        var isMobileBulkNext = event.key === 'Tab' && !event.shiftKey &&
+            window.matchMedia('(pointer: coarse)').matches;
+        if (event.key !== 'Enter' && !isMobileBulkNext) return;
+        if (event.key === 'Enter' && event.shiftKey) return;
         var field = event.target;
         if (!field || !field.matches || !field.matches('input, select') || !isEnterNavigationField(field)) return;
 
         var modal = field.closest('#locationEditModal');
         var bulkField = field.closest('[data-bulk-product-field]');
-        if (modal && modal.dataset.mode === 'create' && modal.dataset.productEntryMode === 'bulk' &&
-            bulkField && bulkField.dataset.bulkProductField === 'quantity') {
-            var currentIndex = bulkProductDrafts.findIndex(function (draft) {
-                return draft.id === bulkField.dataset.bulkProductId;
-            });
-            if (currentIndex !== -1) {
-                event.preventDefault();
-                var nextDraft = bulkProductDrafts[currentIndex + 1] || appendBulkProductDraft(modal);
-                if (nextDraft) {
-                    focusFirstBulkProductField(modal, nextDraft);
-                    return;
-                }
-                modal.querySelector('#bulkProductError').textContent =
-                    'وصلت الإضافة إلى الحد الأقصى وهو ' + MAX_BULK_PRODUCTS + ' منتجًا.';
-                modal.querySelector('#bulkProductSave').focus();
-                return;
+        var isBulkEntryField = modal && modal.dataset.mode === 'create' &&
+            modal.dataset.productEntryMode === 'bulk' && bulkField;
+        if (isMobileBulkNext) {
+            if (!isBulkEntryField) return;
+            var row = field.closest('.bulk-product-row');
+            var rowFields = row
+                ? Array.from(row.querySelectorAll('[data-bulk-product-field]')).filter(isEnterNavigationField)
+                : [];
+            var rowFieldIndex = rowFields.indexOf(field);
+            if (rowFieldIndex === -1) return;
+            event.preventDefault();
+            if (bulkField.dataset.bulkProductField === 'quantity') {
+                focusNextBulkProductDraft(modal, bulkField);
+            } else if (rowFields[rowFieldIndex + 1]) {
+                rowFields[rowFieldIndex + 1].focus();
             }
+            return;
+        }
+        if (isBulkEntryField && bulkField.dataset.bulkProductField === 'quantity') {
+            if (focusNextBulkProductDraft(modal, bulkField)) {
+                event.preventDefault();
+            }
+            return;
         }
 
         var scope = field.form || field.closest('[role="dialog"], .modal-backdrop, .location-edit-modal, .login-screen') || document;
