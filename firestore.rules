@@ -1,0 +1,249 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAnonymousUser() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.uid == 'Bflk7ZD8nfWMuIIKGK3FkCVXzHX2';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function accessPath(userId) {
+      return /databases/$(database)/documents/account_access/$(userId);
+    }
+
+    function invitationPath(codeId) {
+      return /databases/$(database)/documents/invitation_codes/$(codeId);
+    }
+
+    function isApproved() {
+      return isAdmin()
+        || (isSignedIn()
+          && !isAnonymousUser()
+          && exists(accessPath(request.auth.uid))
+          && get(accessPath(request.auth.uid)).data.status == 'approved');
+    }
+
+    function isValidCodeId(codeId) {
+      return codeId.matches('^[A-Z][0-9]{6}$')
+        || codeId.matches('^INV-[0-9A-F]{36}$');
+    }
+
+    function isUnexpired(expiresAt) {
+      return expiresAt == null || (expiresAt is timestamp && expiresAt > request.time);
+    }
+
+    function codeAfterApprovedAccount(codeId, userId) {
+      return existsAfter(accessPath(userId))
+        && getAfter(accessPath(userId)).data.status == 'approved'
+        && getAfter(accessPath(userId)).data.uid == userId
+        && getAfter(accessPath(userId)).data.invitationCodeId == codeId
+        && getAfter(accessPath(userId)).data.approvedAt == request.time;
+    }
+
+    function accountAfterConsumedCode(codeId, userId) {
+      return existsAfter(invitationPath(codeId))
+        && getAfter(invitationPath(codeId)).data.status == 'used'
+        && getAfter(invitationPath(codeId)).data.usedByUid == userId
+        && getAfter(invitationPath(codeId)).data.usedByEmail == request.auth.token.email
+        && getAfter(invitationPath(codeId)).data.usedAt == request.time;
+    }
+
+    function validInvitationCreate(codeId) {
+      return isAdmin()
+        && isValidCodeId(codeId)
+        && request.resource.data.keys().hasOnly(['status', 'createdAt', 'createdByUid', 'expiresAt'])
+        && request.resource.data.keys().hasAll(['status', 'createdAt', 'createdByUid', 'expiresAt'])
+        && request.resource.data.status == 'valid'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdByUid == request.auth.uid
+        && isUnexpired(request.resource.data.expiresAt);
+    }
+
+    function validAdminRevocation() {
+      return isAdmin()
+        && resource.data.status == 'valid'
+        && request.resource.data.status == 'revoked'
+        && request.resource.data.revokedByUid == request.auth.uid
+        && request.resource.data.revokedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'revokedByUid', 'revokedAt']);
+    }
+
+    function validUserRedemption(codeId) {
+      return isSignedIn()
+        && !isAnonymousUser()
+        && !isAdmin()
+        && isValidCodeId(codeId)
+        && resource.data.status == 'valid'
+        && isUnexpired(resource.data.expiresAt)
+        && request.resource.data.status == 'used'
+        && request.resource.data.usedByUid == request.auth.uid
+        && request.resource.data.usedByEmail == request.auth.token.email
+        && request.resource.data.usedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'usedByUid', 'usedByEmail', 'usedAt'])
+        && codeAfterApprovedAccount(codeId, request.auth.uid);
+    }
+
+    function validAccountApproval(userId) {
+      let invitationCodeId = request.resource.data.invitationCodeId;
+      return isOwner(userId)
+        && !isAnonymousUser()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'status', 'role', 'invitationCodeId', 'createdAt', 'approvedAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'email', 'status', 'role', 'invitationCodeId', 'createdAt', 'approvedAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'approved'
+        && request.resource.data.role == 'user'
+        && isValidCodeId(invitationCodeId)
+        && request.resource.data.createdAt is timestamp
+        && ((exists(accessPath(userId))
+            && ((!get(accessPath(userId)).data.keys().hasAny(['createdAt'])
+                && request.resource.data.createdAt == request.time)
+              || (get(accessPath(userId)).data.createdAt is timestamp
+                && request.resource.data.createdAt == get(accessPath(userId)).data.createdAt)))
+          || (!exists(accessPath(userId)) && request.resource.data.createdAt == request.time))
+        && request.resource.data.approvedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && accountAfterConsumedCode(invitationCodeId, userId);
+    }
+
+    function validPendingAccount(userId) {
+      return isOwner(userId)
+        && !isAnonymousUser()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'status', 'role', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'email', 'status', 'role', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'user'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function validCloudinarySettings() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['enabled', 'cloudName', 'uploadPreset', 'updatedAt'])
+        && data.keys().hasAll(['enabled', 'cloudName', 'uploadPreset', 'updatedAt'])
+        && data.enabled is bool
+        && data.cloudName is string
+        && data.cloudName.size() <= 128
+        && data.uploadPreset is string
+        && data.uploadPreset.size() <= 128
+        && data.updatedAt == request.time
+        && (!data.enabled
+          || (data.cloudName.matches('^[a-zA-Z0-9][a-zA-Z0-9-]*$')
+            && data.uploadPreset.matches('^[a-zA-Z0-9_-]+$')));
+    }
+
+    match /users/{userId} {
+      allow get: if isAdmin() || (isOwner(userId) && isApproved());
+      allow list: if isOwner(userId) && isApproved();
+      allow write: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/settings/cloudinary {
+      allow read: if isAdmin() || (isOwner(userId) && isApproved());
+      allow create, update: if isAdmin() && validCloudinarySettings();
+      allow delete: if isAdmin();
+    }
+
+    match /system_settings/cloudinary {
+      allow get: if isApproved();
+      allow create, update: if isAdmin() && validCloudinarySettings();
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId}/{document=**} {
+      allow read: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/{collection}/{documentId} {
+      allow read: if isOwner(userId) && isApproved();
+      allow write: if isOwner(userId)
+        && isApproved()
+        && collection in ['settings', 'currencySettings', 'categorySettings', 'stats']
+        && !(collection == 'settings' && documentId == 'cloudinary');
+    }
+
+    match /users/{userId}/items/{itemId} {
+      allow read, write: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/sales/{saleId} {
+      allow read, write: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/categories/{categoryId} {
+      allow read, write: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/activityLog/{logId} {
+      allow read, create, update: if isOwner(userId) && isApproved();
+      allow delete: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/purchaseInvoices/{invoiceId} {
+      allow read, write: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/purchaseOrders/{orderId} {
+      allow read, write: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/balanceVerifications/{recordId} {
+      allow read, write: if isOwner(userId) && isApproved();
+    }
+
+    match /users/{userId}/balanceVerifications/{recordId}/details/{detailId} {
+      allow read, write: if isOwner(userId) && isApproved();
+    }
+
+    match /account_access/{userId} {
+      allow get: if isAdmin() || (isOwner(userId) && !isAnonymousUser());
+      allow list: if isAdmin();
+      allow create: if !isAnonymousUser()
+        && !exists(accessPath(userId))
+        && (validPendingAccount(userId) || validAccountApproval(userId));
+      allow update: if !isAnonymousUser()
+        && resource.data.status == 'pending'
+        && validAccountApproval(userId);
+      allow delete: if false;
+    }
+
+    match /invitation_codes/{codeId} {
+      allow get: if isAdmin()
+        || (isSignedIn() && !isAnonymousUser()
+          && resource.data.status == 'valid'
+          && isUnexpired(resource.data.expiresAt));
+      allow list: if isAdmin();
+      allow create: if validInvitationCreate(codeId);
+      allow update: if validAdminRevocation() || validUserRedemption(codeId);
+      allow delete: if isAdmin() && resource.data.status != 'used';
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

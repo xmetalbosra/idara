@@ -1,0 +1,20 @@
+{
+  "name": "xmetal-security-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test firestore-rules.test.js guest-local-store.test.js local-image-lifecycle.test.js user-backup-helpers.test.js firestore-online-writes.test.js firebase-config.test.js purchase-order-helpers.test.js purchase-order-renderer.test.js daily-profit-summary.test.js service-worker-app-shell.test.js",
+    "test:local-store": "node --test guest-local-store.test.js",
+    "test:purchase-order": "node --test purchase-order-helpers.test.js purchase-order-renderer.test.js",
+    "test:daily-profit": "node --test daily-profit-summary.test.js",
+    "test:emulator": "cd .. && npx --yes firebase-tools emulators:exec --config firebase.test.json --only auth,firestore,storage --project demo-idara-purchase-backup-tests \"npm --prefix security-tests test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.0",
+    "fake-indexeddb": "^6.2.4",
+    "firebase": "^12.19.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7"
+  }
+}
