@@ -23,6 +23,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/account_access/$(userId);
     }
 
+    function userProfilePath(userId) {
+      return /databases/$(database)/documents/users/$(userId);
+    }
+
     function invitationPath(codeId) {
       return /databases/$(database)/documents/invitation_codes/$(codeId);
     }
@@ -33,6 +37,13 @@ service cloud.firestore {
           && !isAnonymousUser()
           && exists(accessPath(request.auth.uid))
           && get(accessPath(request.auth.uid)).data.status == 'approved');
+    }
+
+    function isPending() {
+      return isSignedIn()
+        && !isAnonymousUser()
+        && exists(accessPath(request.auth.uid))
+        && get(accessPath(request.auth.uid)).data.status == 'pending';
     }
 
     function isValidCodeId(codeId) {
@@ -141,6 +152,44 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    function validPendingProfileData(profileData, userId) {
+      return profileData.keys().hasOnly([
+          'uid', 'email', 'displayName', 'phoneNumber', 'createdAt', 'updatedAt'
+        ])
+        && profileData.keys().hasAll([
+          'uid', 'email', 'displayName', 'phoneNumber', 'createdAt', 'updatedAt'
+        ])
+        && profileData.uid == userId
+        && profileData.email == request.auth.token.email
+        && profileData.displayName is string
+        && profileData.displayName.size() > 0
+        && profileData.displayName.size() <= 100
+        && profileData.phoneNumber is string
+        && profileData.phoneNumber.size() > 0
+        && profileData.phoneNumber.size() <= 32
+        && profileData.createdAt is timestamp
+        && profileData.updatedAt is timestamp;
+    }
+
+    function validPendingProfileCreate(userId) {
+      return isOwner(userId)
+        && isPending()
+        && validPendingProfileData(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function validPendingProfileUpdate(userId) {
+      return isOwner(userId)
+        && isPending()
+        && validPendingProfileData(resource.data, userId)
+        && validPendingProfileData(request.resource.data, userId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['displayName', 'phoneNumber', 'updatedAt']);
+    }
+
     function validAdminAccountRevocation(userId) {
       return isAdmin()
         && request.auth.uid != userId
@@ -179,9 +228,15 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isAdmin() || (isOwner(userId) && isApproved());
+      allow get: if isAdmin()
+        || (isOwner(userId) && isApproved())
+        || (isOwner(userId) && isPending()
+          && (!exists(userProfilePath(userId))
+            || validPendingProfileData(resource.data, userId)));
       allow list: if isOwner(userId) && isApproved();
       allow write: if isOwner(userId) && isApproved();
+      allow create: if validPendingProfileCreate(userId);
+      allow update: if validPendingProfileUpdate(userId);
     }
 
     match /users/{userId}/settings/cloudinary {

@@ -67,6 +67,7 @@
     var pendingRegistrationProfile = null;
     var pendingRegistrationProfileWrite = null;
     var pendingRegistrationProfileWarningUid = '';
+    var pendingRegistrationProfilePreActivationWarningUid = '';
     var accountCompanyProfile = { name: '', offerings: '', details: '', address: '', contacts: [], socialLinks: [] };
     var COMPANY_SOCIAL_PLATFORMS = [
         { id: 'facebook', name: 'فيسبوك', icon: 'fa-facebook-f' },
@@ -11611,6 +11612,66 @@
         }
     }
 
+    async function persistPendingRegistrationProfileBeforeActivation(user) {
+        if (!user || user.isAnonymous || navigator.onLine === false) return false;
+        var stage = 'indexeddb/read-pending-registration-profile';
+        var pendingProfile = pendingRegistrationProfile && pendingRegistrationProfile.uid === user.uid
+            ? pendingRegistrationProfile
+            : null;
+        try {
+            if (!pendingProfile) {
+                pendingProfile = await window.XMetalGuestLocalStore.getLocalState(
+                    user.uid,
+                    pendingRegistrationProfileKey(user.uid)
+                );
+            }
+            if (!pendingProfile || pendingProfile.uid !== user.uid) return false;
+            var displayName = String(pendingProfile.displayName || '').trim();
+            var phoneNumber = String(pendingProfile.phoneNumber || '').trim();
+            if (!displayName || !phoneNumber) return false;
+            if (!isCurrentAuthUser(user.uid)) return false;
+
+            var accountDb = window.getFirebaseDb();
+            var profileReference = accountDb.collection('users').doc(user.uid);
+            var fieldValue = window.firebase && window.firebase.firestore &&
+                window.firebase.firestore.FieldValue;
+            if (!fieldValue || typeof fieldValue.serverTimestamp !== 'function') {
+                throw new Error('خدمة الطوابع الزمنية في Firestore غير متاحة.');
+            }
+            return await accountDb.runTransaction(async function (transaction) {
+                stage = 'firestore/read-pending-account-profile';
+                var profileSnapshot = await transaction.get(profileReference);
+                if (!isCurrentAuthUser(user.uid)) return false;
+                var savedProfile = profileSnapshot.exists ? profileSnapshot.data() || {} : {};
+                if (String(savedProfile.displayName || '').trim() === displayName &&
+                    String(savedProfile.phoneNumber || '').trim() === phoneNumber) {
+                    return true;
+                }
+
+                var profile = {
+                    uid: user.uid,
+                    email: user.email || '',
+                    displayName: displayName,
+                    phoneNumber: phoneNumber,
+                    updatedAt: fieldValue.serverTimestamp()
+                };
+                if (!profileSnapshot.exists) profile.createdAt = fieldValue.serverTimestamp();
+                stage = 'firestore/write-pending-account-profile';
+                transaction.set(profileReference, profile, { merge: true });
+                return true;
+            });
+        } catch (error) {
+            logAccountProfilePersistenceError(
+                'Unable to save the pending registration profile:',
+                stage,
+                error,
+                user,
+                pendingProfile
+            );
+            throw error;
+        }
+    }
+
     async function persistPendingRegistrationProfile(user) {
         if (!user || user.isAnonymous || !db || approvedAuthUid !== user.uid ||
             offlineReadOnlyMode || navigator.onLine === false) return false;
@@ -13915,6 +13976,18 @@
                     }
                 }
                 if (gateGeneration !== authGateGeneration || !isCurrentAuthUser(currentUser.uid)) return;
+                if (accountStatus === 'pending') {
+                    try {
+                        if (await persistPendingRegistrationProfileBeforeActivation(currentUser)) {
+                            pendingRegistrationProfilePreActivationWarningUid = '';
+                        }
+                    } catch (profileError) {
+                        if (pendingRegistrationProfilePreActivationWarningUid !== currentUser.uid) {
+                            pendingRegistrationProfilePreActivationWarningUid = currentUser.uid;
+                            notify('تعذر حفظ الاسم ورقم الهاتف قبل التفعيل؛ ستُعاد المحاولة بعد إدخال رمز الدعوة.');
+                        }
+                    }
+                }
                 if (accountStatus !== 'approved') {
                     clearAuthReconnectRetry();
                     if (approvedAuthUid === currentUser.uid) {

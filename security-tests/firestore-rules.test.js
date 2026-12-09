@@ -541,6 +541,44 @@ test('a new account can create its pending access record in a server transaction
     assert.ok(account.updatedAt instanceof Timestamp);
 });
 
+test('a pending account can only create and update its own limited profile', async () => {
+    const uid = 'pending-profile-user';
+    const email = `${uid}@example.test`;
+    const db = userContext(uid).firestore();
+    const profileRef = doc(db, 'users', uid);
+
+    await assertSucceeds(createPendingAccount(db, uid, email));
+    const profile = {
+        uid,
+        email,
+        displayName: 'Pending User',
+        phoneNumber: '+963900000000',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+    };
+
+    await assertFails(runTransaction(db, async (transaction) => {
+        await transaction.get(profileRef);
+        transaction.set(profileRef, { ...profile, role: 'admin' });
+    }));
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+        const profileSnapshot = await transaction.get(profileRef);
+        assert.equal(profileSnapshot.exists(), false);
+        transaction.set(profileRef, profile);
+    }));
+    await assertSucceeds(getDoc(profileRef));
+    await assertSucceeds(updateDoc(profileRef, {
+        displayName: 'Updated Pending User',
+        phoneNumber: '+963911111111',
+        updatedAt: serverTimestamp()
+    }));
+    await assertFails(updateDoc(profileRef, {
+        role: 'admin',
+        updatedAt: serverTimestamp()
+    }));
+    await assertFails(getDoc(doc(userContext('unrelated-user').firestore(), 'users', uid)));
+});
+
 test('a valid invitation atomically consumes the code and approves its owner', async () => {
     const uid = 'approved-user';
     const email = `${uid}@example.test`;
@@ -826,7 +864,8 @@ test('email/password registration and sign-in stay pending until a valid invitat
         await createPendingAccount(db, created.user.uid, email);
         const pending = await getDoc(doc(db, 'account_access', created.user.uid));
         assert.equal(pending.data().status, 'pending');
-        await assertFails(getDoc(doc(db, 'users', created.user.uid)));
+        const pendingProfile = await assertSucceeds(getDoc(doc(db, 'users', created.user.uid)));
+        assert.equal(pendingProfile.exists(), false);
 
         await signOut(auth);
         const signedIn = await signInWithEmailAndPassword(auth, email, password);
@@ -854,7 +893,8 @@ test('Google authentication creates a pending account that can be approved by in
         assert.ok(signedIn.user.providerData.some((provider) => provider.providerId === 'google.com'));
 
         await createPendingAccount(db, signedIn.user.uid, email);
-        await assertFails(getDoc(doc(db, 'users', signedIn.user.uid)));
+        const pendingProfile = await assertSucceeds(getDoc(doc(db, 'users', signedIn.user.uid)));
+        assert.equal(pendingProfile.exists(), false);
         const code = randomCode();
         await seedInvitation(code);
         await assertSucceeds(redeemInvitation(db, signedIn.user.uid, email, code));
