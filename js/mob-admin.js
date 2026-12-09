@@ -3092,7 +3092,7 @@
             '<div><label for="adminSalePrice">سعر البيع <span id="adminSaleCurrencyLabel"></span></label><div class="admin-currency-input"><input id="adminSalePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="sale" data-modal-save-change aria-label="تبديل عملة سعر البيع">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="sale" aria-live="polite" hidden></small></div>' +
             '<div class="admin-second-sale-price-field" hidden></div>' +
             '<div class="admin-quantity-field"><div class="admin-quantity-heading"><span class="admin-quantity-label-group"><label for="adminQuantity" id="adminQuantityLabel">الكمية</label><button type="button" class="admin-quantity-help" id="adminQuantityHelp" data-admin-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة" hidden>؟</button></span><small id="adminQuantityStock" class="admin-current-stock" hidden></small></div><input id="adminQuantity" type="number" min="0" step="any" required></div>' +
-            '</div><div class="admin-location-fields"><div><label for="locationEditInput">الموقع</label><input id="locationEditInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"></div>' +
+            '</div><div class="admin-location-fields"><div><label for="locationEditInput">مكان القطعة</label><input id="locationEditInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"></div>' +
             '<div class="admin-image-field"><div class="admin-image-label-row"><span class="admin-image-label">صورة المنتج</span><input id="imageUrlEditInput" type="hidden"><input class="admin-image-camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input class="admin-image-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>' +
             '<div class="admin-image-url-row"></div><small class="admin-image-upload-status" role="status" aria-live="polite"></small><div class="admin-image-preview-row" hidden><button type="button" class="admin-image-rotate-button" data-modal-save-change aria-label="تدوير الصورة 90 درجة لليمين" title="تدوير الصورة 90 درجة لليمين"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><div class="admin-image-preview"><img alt="معاينة صورة المنتج"><span></span></div><button type="button" class="admin-image-clear-button" data-modal-save-change aria-label="إزالة الصورة" title="إزالة الصورة"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div>' +
             '<div class="location-edit-feedback"><p class="form-error" id="locationEditError" role="alert"></p><button type="button" class="existing-product-edit-button" id="editExistingProductButton" hidden>اضغط لتعديله</button></div></div>' +
@@ -3279,6 +3279,7 @@
         confirmDeleteButton.hidden = true;
         actions.insertBefore(confirmDeleteButton, cancelButton);
         var setDeleteConfirmation = function (active) {
+            var wasActive = actions.classList.contains('is-confirming-delete');
             actions.classList.toggle('is-confirming-delete', active);
             cancelButton.hidden = active;
             deleteButton.hidden = active || modal.dataset.mode === 'create';
@@ -3286,6 +3287,26 @@
             cancelDeleteButton.hidden = !active;
             confirmDeleteButton.hidden = !active;
             ensureModalSaveFooter(modal);
+            var footer = modal.querySelector('.location-edit-save-footer');
+            if (!footer) return;
+            var warning = footer.querySelector('.location-edit-delete-warning');
+            if (active) {
+                if (!warning) {
+                    warning = document.createElement('p');
+                    warning.className = 'location-edit-delete-warning';
+                    warning.setAttribute('role', 'alert');
+                    warning.appendChild(document.createTextNode('سيتم حذف المنتج "'));
+                    var productName = document.createElement('bdi');
+                    productName.textContent = modal.querySelector('#locationEditProduct').textContent.trim() || 'المنتج';
+                    warning.appendChild(productName);
+                    warning.appendChild(document.createTextNode('" نهائيًا'));
+                }
+                footer.insertBefore(warning, cancelDeleteButton);
+                cancelDeleteButton.focus();
+            } else {
+                if (warning) warning.remove();
+                if (wasActive && !modal.hidden) deleteButton.focus();
+            }
         };
         var discardPendingImage = null;
         var close = function () {
@@ -3304,6 +3325,7 @@
             modal.querySelector('.location-edit-save').disabled = true;
             modal.querySelectorAll('.admin-image-file-input, .admin-image-camera-input').forEach(function (input) { input.value = ''; });
             if (clearLocalImagePreview) clearLocalImagePreview();
+            if (actions.classList.contains('is-confirming-delete')) setDeleteConfirmation(false);
             modal.hidden = true;
             restoreModalFocus('locationEditModal');
             saveUiState();
@@ -4275,11 +4297,12 @@
         var editFields = modal.querySelector('.admin-edit-fields');
         var locationFields = modal.querySelector('.admin-location-fields');
         var locationField = modal.querySelector('#locationEditInput').parentElement;
+        var quantityField = modal.querySelector('.admin-quantity-field');
         if (!currency.secondSalePriceEnabled) {
             field.hidden = true;
             field.replaceChildren();
-            if (locationField.parentElement !== editFields || locationField.previousElementSibling !== field) {
-                editFields.insertBefore(locationField, field.nextSibling);
+            if (locationField.parentElement !== editFields || locationField.previousElementSibling !== quantityField) {
+                editFields.insertBefore(locationField, quantityField.nextSibling);
             }
             return;
         }
@@ -5768,6 +5791,30 @@
             }
             footer.appendChild(button);
         });
+        if (modal.id === 'locationEditModal') {
+            var actions = modal.querySelector('#locationEditForm > .location-edit-actions');
+            if (footer && actions) {
+                footer.classList.add('location-edit-save-footer');
+                ['.location-edit-cancel', '.location-edit-delete', '.location-edit-delete-cancel', '.location-edit-delete-confirm'].forEach(function (selector) {
+                    var button = actions.querySelector(selector);
+                    if (button && !footer.contains(button)) footer.appendChild(button);
+                });
+                var saveButton = footer.querySelector('.location-edit-save');
+                var cancelButton = footer.querySelector('.location-edit-cancel');
+                if (saveButton && cancelButton) footer.insertBefore(cancelButton, saveButton);
+                var deleteButton = footer.querySelector('.location-edit-delete');
+                if (saveButton && deleteButton) footer.insertBefore(deleteButton, saveButton);
+                actions.hidden = true;
+                footer.classList.toggle('is-create', modal.dataset.mode === 'create');
+                footer.classList.toggle('is-confirming-delete', actions.classList.contains('is-confirming-delete'));
+                var hasVisibleAction = Array.from(footer.querySelectorAll('button')).some(function (button) {
+                    return !button.hidden;
+                });
+                footer.hidden = modal.hidden || Boolean(dialog.closest('[hidden]')) ||
+                    modal.dataset.productEntryMode === 'bulk' || !hasVisibleAction;
+            }
+            return;
+        }
         if (footer) {
             footer.hidden = !Array.from(footer.querySelectorAll('[data-modal-save]')).some(function (button) {
                 return modalSaveOwnerVisible(button, dialog);

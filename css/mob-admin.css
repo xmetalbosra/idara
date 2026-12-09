@@ -371,12 +371,12 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 .location-edit-backdrop { position: absolute; inset: 0; pointer-events: auto; }
 .location-edit-content { position: absolute; z-index: 1; top: 24px !important; right: 24px; bottom: 24px; left: 24px; width: auto; min-height: 0; overflow: auto; padding: 28px 18px 18px; border: 1px solid rgba(36,117,210,.16); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 28px rgba(15,23,42,.2); pointer-events: auto; }
 .location-edit-content { top: 50% !important; bottom: auto; height: min(calc(100dvh - 48px), 760px); max-height: calc(100dvh - 48px); transform: translateY(-50%); }
-.location-edit-content.is-bulk-entry, .location-edit-content.is-single-create { display: flex; flex-direction: column; overflow: hidden; }
+.location-edit-content:not(.is-bulk-entry) { display: flex; flex-direction: column; overflow: hidden; }
+.location-edit-content.is-bulk-entry { display: flex; flex-direction: column; overflow: hidden; }
 .location-edit-content.is-bulk-entry, .location-edit-content.is-single-create { border-color: var(--blue); box-shadow: 0 10px 28px rgba(15,23,42,.2), 0 0 0 3px rgba(36,117,210,.16); }
 .location-edit-content.is-bulk-entry > h2, .location-edit-content.is-bulk-entry > .location-edit-entry-modes, .location-edit-content.is-single-create > h2, .location-edit-content.is-single-create > .location-edit-entry-modes { flex: 0 0 auto; }
-.location-edit-content.is-single-create > #locationEditForm { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-top: 0; }
-.location-edit-content.is-single-create > #locationEditForm > .location-edit-form-scroll-content { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; scrollbar-gutter: stable; }
-.location-edit-content.is-single-create .location-edit-actions.is-create { position: relative; z-index: 2; flex: 0 0 auto; margin: 13px -18px -18px; padding: 12px 18px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -8px 18px rgba(0,0,0,.12); }
+.location-edit-content:not(.is-bulk-entry) > #locationEditForm { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-top: 0; }
+.location-edit-content:not(.is-bulk-entry) > #locationEditForm > .location-edit-form-scroll-content { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; scrollbar-gutter: stable; }
 .location-edit-content h2 { margin: 2px 0 2px; font-size: 1.15rem; }
 .location-edit-product { margin: 0 0 12px; color: var(--muted); font-size: .78rem; font-weight: 700; }
 .location-edit-close { position: absolute; top: 8px; left: 10px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #f1f4f8; color: var(--muted); font-size: 1.4rem; line-height: 1; }
@@ -500,6 +500,7 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 }
 .location-edit-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 13px; }
 .location-edit-actions.is-create, .location-edit-actions.is-confirming-delete { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.location-edit-actions[hidden] { display: none; }
 .location-edit-actions button { min-height: 43px; border-radius: 11px; font-size: .8rem; font-weight: 800; }
 .below-cost-warning { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; border-radius: inherit; background: rgba(8,15,27,.62); }
 .below-cost-warning-global { position: fixed; z-index: 220; }
@@ -2699,6 +2700,43 @@ body input[type="number"]::-webkit-outer-spin-button {
     filter: saturate(.55);
     box-shadow: none;
 }
+.modal-save-footer.location-edit-save-footer {
+    display: grid;
+    grid-template-columns: minmax(0, .5fr) minmax(0, .5fr) minmax(0, 2fr);
+    gap: 8px;
+}
+.modal-save-footer.location-edit-save-footer.is-create,
+.modal-save-footer.location-edit-save-footer.is-confirming-delete {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.location-edit-delete-warning {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--danger) 32%, var(--line));
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+    color: var(--text);
+    font-size: .78rem;
+    font-weight: 700;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+.location-edit-delete-warning bdi {
+    color: var(--danger);
+    font-weight: 900;
+}
+.modal-save-footer.location-edit-save-footer > button {
+    flex: 1 1 0;
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    border-radius: 11px;
+    font-size: .8rem;
+    font-weight: 800;
+}
+.modal-save-footer.location-edit-save-footer > [data-modal-save] { min-height: 48px; }
 #currencySettingsModal .settings-modal.standardized-modal-window {
     display: flex;
     flex-direction: column;
