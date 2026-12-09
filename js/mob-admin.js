@@ -11160,7 +11160,7 @@
             var accessSnapshot = await transaction.get(accessRef);
             if (accessSnapshot.exists) return accessSnapshot.data().status || 'pending';
 
-            var serverTimestamp = databaseFieldValue.serverTimestamp();
+            var serverTimestamp = window.firebase.firestore.FieldValue.serverTimestamp();
             transaction.set(accessRef, {
                 uid: user.uid,
                 email: user.email || '',
@@ -14000,6 +14000,8 @@
                             : 'تعذر فتح التخزين المحلي للحساب التجريبي. ' + (error && error.message ? error.message : 'تحقق من دعم IndexedDB ثم أعد المحاولة.')
                         : persistenceSetupFailed
                             ? error.message
+                        : error && error.code === 'permission-denied'
+                            ? 'رفضت قواعد Firestore التحقق من الحساب. تحقق من نشر القواعد على مشروع Firebase الصحيح.'
                         : isNetworkAccessError(error)
                             ? 'لا يوجد اتصال بالإنترنت أو لم يسبق التحقق من هذا الحساب على هذا الجهاز.'
                             : 'تعذر التحقق من صلاحية الحساب. تحقق من الاتصال وحاول مجددًا.',

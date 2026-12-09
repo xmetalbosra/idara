@@ -517,6 +517,30 @@ test('an unapproved account cannot read or write application data or approve its
     await assertSucceeds(setDoc(doc(adminDb, 'users', adminUid), { displayName: 'Administrator' }));
 });
 
+test('a new account can create its pending access record in a server transaction', async () => {
+    const uid = 'pending-transaction-user';
+    const db = userContext(uid).firestore();
+    const accountRef = doc(db, 'account_access', uid);
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+        const accountSnapshot = await transaction.get(accountRef);
+        assert.equal(accountSnapshot.exists(), false);
+        transaction.set(accountRef, {
+            uid,
+            email: `${uid}@example.test`,
+            status: 'pending',
+            role: 'user',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        });
+    }));
+
+    const account = (await getDoc(accountRef)).data();
+    assert.equal(account.status, 'pending');
+    assert.ok(account.createdAt instanceof Timestamp);
+    assert.ok(account.updatedAt instanceof Timestamp);
+});
+
 test('a valid invitation atomically consumes the code and approves its owner', async () => {
     const uid = 'approved-user';
     const email = `${uid}@example.test`;
