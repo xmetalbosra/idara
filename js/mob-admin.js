@@ -574,6 +574,66 @@
         var isGuestScope = Boolean(currentUser && currentUser.uid === uid && currentUser.isAnonymous);
         return (isGuestScope ? 'guest:' : 'account:') + key;
     }
+    function lastAddedProductNameKey(uid) {
+        return STORAGE_PREFIX + String(uid || '') + ':lastAddedProductNameV1';
+    }
+    function setLastAddedProductNotice(modal, name) {
+        var notice = modal.querySelector('.location-edit-last-added');
+        var productName = String(name || '').trim();
+        if (!productName) {
+            if (notice) notice.remove();
+            return;
+        }
+        if (!notice) {
+            var footer = modal.querySelector('.modal-save-footer.location-edit-save-footer');
+            if (!footer) return;
+            notice = document.createElement('p');
+            notice.className = 'location-edit-last-added';
+            notice.setAttribute('role', 'status');
+            notice.setAttribute('aria-live', 'polite');
+            footer.insertBefore(notice, footer.firstChild);
+        }
+        notice.replaceChildren();
+        notice.appendChild(document.createTextNode('آخر منتج أُضيف: '));
+        var nameElement = document.createElement('bdi');
+        nameElement.dir = 'auto';
+        nameElement.textContent = productName;
+        notice.appendChild(nameElement);
+    }
+    function restoreLastAddedProductNotice(modal, fallbackName) {
+        setLastAddedProductNotice(modal, fallbackName);
+        var uid = storageScopeUid;
+        if (!uid) {
+            return;
+        }
+        var storedName = '';
+        try {
+            storedName = localStorage.getItem(lastAddedProductNameKey(uid)) || '';
+        } catch (error) {
+            console.error('Unable to read the locally saved last-added product name:', error);
+            setLastAddedProductNotice(modal, fallbackName);
+            if (fallbackName) notify('تم حفظ المنتج، لكن تعذر استعادة اسمه محليًا.');
+            return;
+        }
+        if (modal.hidden || modal.dataset.mode !== 'create' || modal.dataset.productEntryMode === 'bulk' || uid !== storageScopeUid) return;
+        var productName = storedName.trim();
+        setLastAddedProductNotice(modal, productName || fallbackName);
+        if (productName) {
+            try {
+                localStorage.removeItem(lastAddedProductNameKey(uid));
+            } catch (error) {
+                console.error('Unable to clear the locally saved last-added product name:', error);
+            }
+        }
+    }
+    function clearLastAddedProductName(uid) {
+        if (!uid) return;
+        localStorage.removeItem(lastAddedProductNameKey(uid));
+    }
+    function saveLastAddedProductName(uid, name) {
+        if (!uid) throw new Error('لا يتوفر حساب لحفظ اسم المنتج محليًا.');
+        localStorage.setItem(lastAddedProductNameKey(uid), String(name || ''));
+    }
     function offlineAccessStateKey(uid) {
         return localStateKey(OFFLINE_ACCESS_KEY, uid);
     }
@@ -2623,7 +2683,7 @@
                 ? '<div class="bulk-product-quantity-field"><div class="bulk-product-field-heading is-registered-quantity"><span class="bulk-product-quantity-label-group"><label class="bulk-product-quantity-label" for="' + esc(quantityId) + '">الكمية المشتراة الجديدة</label><button type="button" class="bulk-product-quantity-help" data-bulk-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة">؟</button></span><small class="bulk-product-available-stock">المخزون الحالي: ' + esc(money(number(registeredItem && registeredItem.quantity) || 0)) + '</small></div>' + quantityInput + '</div>'
                 : '<label for="' + esc(quantityId) + '"><span class="bulk-product-field-heading">الكمية</span>' + quantityInput + '</label>';
             var noteField = draft.isRegistered ? '' :
-                '<label class="bulk-product-note-field" for="bulkProductNote-' + productId + '"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductNote-' + productId + '" type="text" maxlength="200" autocomplete="off" enterkeyhint="next" data-bulk-product-field="note" data-bulk-product-id="' + productId + '" value="' + esc(draft.note || '') + '"></label>';
+                '<label class="bulk-product-note-field" for="bulkProductNote-' + productId + '"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductNote-' + productId + '" type="text" maxlength="40" autocomplete="off" enterkeyhint="next" data-bulk-product-field="note" data-bulk-product-id="' + productId + '" value="' + esc(draft.note || '') + '" placeholder="ملاحظة اختيارية للمنتج"></label>';
             return '<article class="bulk-product-row' + (expanded ? ' is-expanded' : '') + (hasBelowCost ? ' has-below-cost' : '') + (conflict ? ' has-product-conflict' : '') + (draft.isRegistered ? ' is-registered' : '') + '" data-bulk-product-row="' + productId + '" aria-labelledby="bulkProductTitle-' + productId + '">' +
                 '<div class="purchase-order-line-summary bulk-product-line-summary"><button class="purchase-order-line-toggle bulk-product-line-toggle" type="button" data-toggle-bulk-product="' + productId +
                 '" data-product-name="' + esc(productName) + '" aria-expanded="' + String(expanded) + '" aria-controls="' + detailsId + '" aria-label="' +
@@ -2849,7 +2909,7 @@
             bulkProductPriceFieldMarkup(templateDraft, 'purchasePrice', 'سعر الشراء') +
             bulkProductPriceFieldMarkup(templateDraft, 'salePrice', 'سعر البيع') +
             '<label class="bulk-product-add-quantity" for="bulkProductQuantity-pending"><span class="bulk-product-field-heading">الكمية</span><input id="bulkProductQuantity-pending" type="number" min="0" step="any" inputmode="decimal" required data-bulk-product-field="quantity"></label>' +
-            '<label class="bulk-product-note-field" for="bulkProductAddNote"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductAddNote" type="text" maxlength="200" autocomplete="off" data-bulk-product-field="note"></label>' +
+            '<label class="bulk-product-note-field" for="bulkProductAddNote"><span class="bulk-product-field-heading">ملاحظة</span><input id="bulkProductAddNote" type="text" maxlength="40" autocomplete="off" data-bulk-product-field="note" placeholder="ملاحظة اختيارية للمنتج"></label>' +
             '</div>' +
             '<p class="form-error bulk-product-add-error" id="bulkProductAddError" role="alert" hidden></p>' +
             '<p class="bulk-product-below-cost-warning" role="status" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>سعر البيع أقل من سعر الشراء؛ بيع المنتج بهذا السعر قد يسبب خسارة.</span></p>' +
@@ -2986,6 +3046,8 @@
         modal.querySelector('#locationEditEntryModes').hidden = modal.dataset.mode !== 'create';
         modal.querySelector('#locationEditForm').hidden = bulkMode;
         modal.querySelector('#bulkProductForm').hidden = !bulkMode;
+        var saveAnotherButton = modal.querySelector('.location-edit-save-another');
+        saveAnotherButton.hidden = modal.dataset.mode !== 'create' || bulkMode;
         if (!bulkMode) {
             modal.querySelector('#bulkRegisteredProductDropdown').hidden = true;
             modal.querySelector('#bulkRegisteredProductDropdownToggle').setAttribute('aria-expanded', 'false');
@@ -3041,7 +3103,7 @@
             var saleCurrencyMode = effectiveCurrencyMode(draft.saleCurrency || 'primary');
             var quantity = bulkDraftNumber(draft, 'quantity');
             if (!name || name.length > 200) return { error: 'أدخل اسمًا صحيحًا للمنتج رقم ' + (index + 1) + '.' };
-            if (note.length > 200) return { error: 'يجب ألا تتجاوز ملاحظة المنتج رقم ' + (index + 1) + ' 200 حرف.' };
+            if (note.length > 40) return { error: 'يجب ألا تتجاوز ملاحظة المنتج رقم ' + (index + 1) + ' 40 حرفًا.' };
             if (purchasePriceInput === null || purchasePriceInput < 0 || salePriceInput === null || salePriceInput < 0) {
                 return { error: 'أدخل سعري شراء ومبيع صحيحين للمنتج رقم ' + (index + 1) + '.' };
             }
@@ -3111,11 +3173,11 @@
             '<div><label for="adminSalePrice">سعر البيع <span id="adminSaleCurrencyLabel"></span></label><div class="admin-currency-input"><input id="adminSalePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="sale" data-modal-save-change aria-label="تبديل عملة سعر البيع">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="sale" aria-live="polite" hidden></small></div>' +
             '<div class="admin-second-sale-price-field" hidden></div>' +
             '<div class="admin-quantity-field"><div class="admin-quantity-heading"><span class="admin-quantity-label-group"><label for="adminQuantity" id="adminQuantityLabel">الكمية</label><button type="button" class="admin-quantity-help" id="adminQuantityHelp" data-admin-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة" hidden>؟</button></span><small id="adminQuantityStock" class="admin-current-stock" hidden></small></div><input id="adminQuantity" type="number" min="0" step="any" required></div>' +
-            '</div><div class="admin-location-fields"><div><label for="locationEditInput">مكان القطعة</label><input id="locationEditInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"></div><div class="admin-product-note-field"><label for="adminProductNote">ملاحظة</label><input id="adminProductNote" type="text" maxlength="200" autocomplete="off" placeholder="أضف ملاحظة مختصرة للمنتج"></div>' +
+            '</div><div class="admin-location-fields"><div><label for="locationEditInput">مكان القطعة</label><input id="locationEditInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"></div><div class="admin-product-note-field"><label for="adminProductNote">ملاحظة</label><input id="adminProductNote" type="text" maxlength="40" autocomplete="off" placeholder="ملاحظة اختيارية للمنتج"></div>' +
             '<div class="admin-image-field"><div class="admin-image-label-row"><span class="admin-image-label">صورة المنتج</span><input id="imageUrlEditInput" type="hidden"><input class="admin-image-camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input class="admin-image-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>' +
             '<div class="admin-image-url-row"></div><small class="admin-image-upload-status" role="status" aria-live="polite"></small><div class="admin-image-preview-row" hidden><button type="button" class="admin-image-rotate-button" data-modal-save-change aria-label="تدوير الصورة 90 درجة لليمين" title="تدوير الصورة 90 درجة لليمين"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><div class="admin-image-preview"><img alt="معاينة صورة المنتج"><span></span></div><button type="button" class="admin-image-clear-button" data-modal-save-change aria-label="إزالة الصورة" title="إزالة الصورة"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div>' +
             '<div class="location-edit-feedback"><p class="form-error" id="locationEditError" role="alert"></p><button type="button" class="existing-product-edit-button" id="editExistingProductButton" hidden>اضغط لتعديله</button></div></div>' +
-            '<div class="location-edit-actions"><button type="button" class="location-edit-cancel">إلغاء</button><button type="submit" class="location-edit-save" data-modal-save data-modal-save-scope="locationEditForm" disabled>حفظ التعديل</button></div></form>' +
+            '<div class="location-edit-actions"><button type="button" class="location-edit-cancel">إلغاء</button><button type="submit" class="location-edit-save" data-modal-save data-modal-save-scope="locationEditForm" disabled>حفظ التعديل</button><button type="submit" class="location-edit-save-another" data-modal-save data-modal-save-scope="locationEditForm" value="save-and-add" disabled hidden>حفظ وإضافة غيره</button></div></form>' +
             '<form id="bulkProductForm" class="bulk-product-form" novalidate hidden>' +
             '<div class="bulk-product-scroll-content">' +
             '<div class="bulk-product-sticky-actions">' +
@@ -3257,7 +3319,7 @@
             priceWarning.hidden = true;
             priceWarningSignature = '';
             confirmedBelowCostSignature = '';
-            (modal.dataset.productEntryMode === 'bulk' ? modal.querySelector('#bulkProductSave') : modal.querySelector('.location-edit-save')).focus();
+            priceWarningSubmitter.focus();
         };
         var showPriceWarning = function (signature, form, submitter, message) {
             priceWarningSignature = signature;
@@ -3342,6 +3404,14 @@
             modal.querySelector('.admin-image-camera-button').disabled = false;
             modal.querySelector('#imageUrlEditInput').disabled = false;
             modal.querySelector('.location-edit-save').disabled = true;
+            modal.querySelector('.location-edit-save-another').disabled = true;
+            setLastAddedProductNotice(modal, '');
+            try {
+                clearLastAddedProductName(storageScopeUid);
+            } catch (error) {
+                console.error('Unable to clear the locally saved last-added product name:', error);
+                notify('تعذر مسح تذكير اسم المنتج السابق من هذا الجهاز.');
+            }
             modal.querySelectorAll('.admin-image-file-input, .admin-image-camera-input').forEach(function (input) { input.value = ''; });
             if (clearLocalImagePreview) clearLocalImagePreview();
             if (actions.classList.contains('is-confirming-delete')) setDeleteConfirmation(false);
@@ -3788,14 +3858,16 @@
         locationEditForm.addEventListener('submit', async function (event) {
             event.preventDefault();
             var itemId = modal.dataset.itemId, item = items.find(function (entry) { return entry.id === itemId; });
-            var input = modal.querySelector('#locationEditInput'), error = modal.querySelector('#locationEditError'), save = modal.querySelector('.location-edit-save');
+            var input = modal.querySelector('#locationEditInput'), error = modal.querySelector('#locationEditError'), save = modal.querySelector('.location-edit-save'), saveAnother = modal.querySelector('.location-edit-save-another');
             var isCreate = modal.dataset.mode === 'create';
+            var shouldAddAnother = isCreate && event.submitter === saveAnother;
             var isRestocking = modal.dataset.restockMode === 'true';
             var imageUploadStarted = false;
             var localImageFallback = false;
             var localImageStoredId = '';
             var localImageStageToken = '';
             var productWriteCommitted = false;
+            var reopenedForNextProduct = false;
             if (!item && !isCreate) return;
             var itemBefore = item ? auditSnapshot(item) : null;
             if (save.disabled) return;
@@ -3806,6 +3878,8 @@
             }
             save.disabled = true;
             save.dataset.saving = 'true';
+            saveAnother.disabled = true;
+            saveAnother.dataset.saving = 'true';
             try {
                 var name = modal.querySelector('#adminProductName').value.trim(), location = input.value.trim(), note = modal.querySelector('#adminProductNote').value.trim(), imageInput = modal.querySelector('#imageUrlEditInput').value.trim(), imageUrl = pendingCompressedImage ? uploadedPendingImageUrl : normalizeImageUrl(imageInput);
                 var guestImageMode = isGuestTrialUser();
@@ -3833,8 +3907,8 @@
                     save.disabled = false;
                     return;
                 }
-                if (note.length > 200) {
-                    error.textContent = 'يجب ألا تتجاوز الملاحظة 200 حرف.';
+                if (note.length > 40) {
+                    error.textContent = 'يجب ألا تتجاوز الملاحظة 40 حرفًا.';
                     save.disabled = false;
                     return;
                 }
@@ -3875,7 +3949,7 @@
                     (secondSalePriceValue !== null && secondSalePriceValue < purchasePrice);
                 var belowCostSignature = JSON.stringify([purchasePrice, salePrice, secondSalePriceValue]);
                 if (belowCost && confirmedBelowCostSignature !== belowCostSignature) {
-                    showPriceWarning(belowCostSignature);
+                    showPriceWarning(belowCostSignature, locationEditForm, shouldAddAnother ? saveAnother : save);
                     return;
                 }
                 confirmedBelowCostSignature = '';
@@ -4010,12 +4084,30 @@
                 saveCache();
                 if (pendingCompressedImage) imageUrlInput.value = guestImageMode ? '' : uploadedPendingImageUrl;
                 if (discardPendingImage) discardPendingImage();
+                var reminderStorageFailed = false;
+                if (shouldAddAnother) {
+                    try {
+                        saveLastAddedProductName(storageScopeUid, name);
+                    } catch (reminderError) {
+                        reminderStorageFailed = true;
+                        console.error('Unable to save the locally remembered last-added product name:', reminderError);
+                    }
+                } else if (isCreate) {
+                    setLastAddedProductNotice(modal, '');
+                    try {
+                        clearLastAddedProductName(storageScopeUid);
+                    } catch (reminderError) {
+                        reminderStorageFailed = true;
+                        console.error('Unable to clear the locally saved last-added product name:', reminderError);
+                    }
+                }
                 modal.hidden = true;
                 if (modal._resetBulkInvoiceReferenceImages) modal._resetBulkInvoiceReferenceImages();
                 saveUiState();
                 renderProducts();
                 notify((isCreate ? 'تم إنشاء المنتج' : (isRestocking ? 'تم تحديث المنتج وإضافة الكمية المشتراة للمخزون' : 'تم تحديث بيانات المنتج')) +
-                    (logSaved ? '' : '، لكن تعذر تسجيل العملية') + (localImageFallback ? ' — ' + localImageStorageNotice() : ''));
+                    (logSaved ? '' : '، لكن تعذر تسجيل العملية') + (localImageFallback ? ' — ' + localImageStorageNotice() : '') +
+                    (reminderStorageFailed ? '، وتعذر تحديث تذكير اسم المنتج محليًا' : ''));
                 var savedImages = Array.isArray(savedItem.images) ? savedItem.images : [];
                 var savedPrimary = savedImages.find(function (image) { return image && image.isPrimary; }) || savedImages[0];
                 var savedImageUrl = productImageUrl(savedItem, savedPrimary, savedImages.indexOf(savedPrimary));
@@ -4028,6 +4120,10 @@
                     imageModal.hidden = false;
                 }
                 modal.dataset.showImageAfterSave = 'false';
+                if (shouldAddAnother) {
+                    reopenedForNextProduct = true;
+                    openNewProduct(name);
+                }
             } catch (updateError) {
                 if (localImageStoredId && !productWriteCommitted) {
                     console.warn('Product save result could not be confirmed; retained its local image in case Firestore committed the write.');
@@ -4055,10 +4151,14 @@
             } finally {
                 modal._abortImageUpload = null;
                 save.dataset.saving = 'false';
+                saveAnother.dataset.saving = 'false';
                 imageUploadButton.disabled = false;
                 imageCameraButton.disabled = false;
                 imageUrlInput.disabled = false;
-                if (!modal.hidden) save.disabled = false;
+                if (!modal.hidden && !reopenedForNextProduct) {
+                    save.disabled = false;
+                    saveAnother.disabled = saveAnother.hidden;
+                }
             }
         });
         var bulkInvoiceCameraInput = modal.querySelector('#bulkInvoiceCameraInput');
@@ -4386,6 +4486,12 @@
     function openLocationEdit(item) {
         var modal = ensureLocationEditModal();
         if (modal.hidden) modalReturnFocus.locationEditModal = document.activeElement;
+        setLastAddedProductNotice(modal, '');
+        try {
+            clearLastAddedProductName(storageScopeUid);
+        } catch (error) {
+            console.error('Unable to clear the locally saved last-added product name:', error);
+        }
         if (modal._resetPendingImage) modal._resetPendingImage();
         if (modal._resetBulkInvoiceReferenceImages) modal._resetBulkInvoiceReferenceImages();
         modal.dataset.showImageAfterSave = 'false';
@@ -4394,6 +4500,7 @@
         modal.querySelector('.admin-image-camera-button').disabled = false;
         modal.querySelector('#imageUrlEditInput').disabled = false;
         modal.querySelector('.location-edit-save').disabled = true;
+        modal.querySelector('.location-edit-save-another').disabled = true;
         modal.dataset.mode = 'edit';
         modal.dataset.itemId = item.id;
         resetLocationProductRestockMode(modal);
@@ -4462,7 +4569,8 @@
         });
     }
 
-    function openNewProduct() {
+    function openNewProduct(lastAddedProductName) {
+        if (typeof lastAddedProductName !== 'string') lastAddedProductName = '';
         var modal = ensureLocationEditModal();
         if (modal.hidden) modalReturnFocus.locationEditModal = document.activeElement;
         closeBulkProductAddDialog(modal, false, true);
@@ -4473,6 +4581,9 @@
         modal.querySelector('.admin-image-camera-button').disabled = false;
         modal.querySelector('#imageUrlEditInput').disabled = false;
         modal.querySelector('.location-edit-save').disabled = true;
+        modal.querySelector('.location-edit-save').dataset.saving = 'false';
+        modal.querySelector('.location-edit-save-another').disabled = true;
+        modal.querySelector('.location-edit-save-another').dataset.saving = 'false';
         modal.querySelector('#bulkProductSave').disabled = false;
         modal.dataset.mode = 'create';
         modal.dataset.itemId = '';
@@ -4502,7 +4613,7 @@
         modal.querySelector('#locationEditTitle').hidden = false;
         modal.querySelector('#locationEditProduct').textContent = '';
         modal.querySelector('#locationEditProduct').hidden = true;
-        modal.querySelector('.location-edit-save').textContent = 'إضافة';
+        modal.querySelector('.location-edit-save').textContent = 'حفظ';
         modal.querySelector('#adminProductName').value = '';
         modal.querySelector('#adminProductNote').value = '';
         modal.querySelector('#locationEditInput').value = '';
@@ -4524,6 +4635,7 @@
         updateSingleProductNameConflict(modal);
         modal.hidden = false;
         ensureModalSaveFooter(modal);
+        restoreLastAddedProductNotice(modal, lastAddedProductName);
         focusModalInitialElement(modal);
         requestAnimationFrame(function () {});
     }
@@ -5828,10 +5940,12 @@
                     if (button && !footer.contains(button)) footer.appendChild(button);
                 });
                 var saveButton = footer.querySelector('.location-edit-save');
+                var saveAnotherButton = footer.querySelector('.location-edit-save-another');
                 var cancelButton = footer.querySelector('.location-edit-cancel');
                 if (saveButton && cancelButton) footer.insertBefore(cancelButton, saveButton);
                 var deleteButton = footer.querySelector('.location-edit-delete');
                 if (saveButton && deleteButton) footer.insertBefore(deleteButton, saveButton);
+                if (saveButton && saveAnotherButton) footer.appendChild(saveAnotherButton);
                 actions.hidden = true;
                 footer.classList.toggle('is-create', modal.dataset.mode === 'create');
                 footer.classList.toggle('is-confirming-delete', actions.classList.contains('is-confirming-delete'));
@@ -14111,7 +14225,7 @@
             return;
         }
     });
-    $('addProductButton').addEventListener('click', openNewProduct);
+    $('addProductButton').addEventListener('click', function () { openNewProduct(); });
     $('salesHistory').addEventListener('click', async function (event) {
         var dayToggle = event.target.closest('[data-sales-day-toggle]');
         if (dayToggle) {
