@@ -140,7 +140,7 @@
         var total = saleTotalPrimary(sale);
         var profit = profitForSale(sale);
         var rate = finiteNumber(sale.exchangeRateAtSale);
-        var validRate = rate !== null && rate > 0;
+        var validRate = sale.secondaryCurrencyEnabledAtSale !== false && rate !== null && rate > 0;
         return {
             salesPrimary: total,
             salesSecondary: validRate ? total * rate : 0,

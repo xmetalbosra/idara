@@ -101,7 +101,7 @@
     var purchaseOrderSupplierName = '';
     var purchaseOrderNote = '';
     var purchaseOrderCurrencyMode = 'primary';
-    var purchaseOrderExchangeRate = 1;
+    var purchaseOrderExchangeRate = null;
     var purchaseOrderSecondaryCurrencyName = '';
     var purchaseOrderDirty = false;
     var purchaseOrderIsNew = false;
@@ -130,7 +130,7 @@
         secondaryCurrencyEnabled: false,
         secondaryCurrencyName: 'ل.س',
         secondaryCurrencySymbol: 'ل.س',
-        exchangeRate: 3.75,
+        exchangeRate: null,
         defaultPurchaseCurrency: 'primary',
         defaultSaleCurrency: 'primary',
         defaultPriceDisplayCurrency: 'primary',
@@ -654,7 +654,7 @@
         purchaseOrderSupplierName = '';
         purchaseOrderNote = '';
         purchaseOrderCurrencyMode = 'primary';
-        purchaseOrderExchangeRate = 1;
+        purchaseOrderExchangeRate = null;
         purchaseOrderSecondaryCurrencyName = '';
         purchaseOrderDirty = false;
         purchaseOrderIsNew = false;
@@ -788,18 +788,38 @@
             : Number(value);
         return Number.isFinite(n) ? n : null;
     };
-    var secondary = function (primary) { return (Number(primary) || 0) * (Number(currency.exchangeRate) || 1); };
-    var productSecondary = function (primaryValue) { return window.PriceHelpers && window.PriceHelpers.getSecondaryPrice ? window.PriceHelpers.getSecondaryPrice(primaryValue, currency.exchangeRate) : secondary(primaryValue); };
-    var primary = function (secondaryValue) { return (Number(secondaryValue) || 0) / (Number(currency.exchangeRate) || 1); };
+    function validExchangeRate(value) {
+        var rate = helpers.finiteNumber(value);
+        return rate !== null && rate > 0 ? rate : null;
+    }
+    function historicalExchangeRate(record) {
+        if (!record || record.secondaryCurrencyEnabledAtSale === false) return null;
+        return validExchangeRate(record.exchangeRateAtSale);
+    }
+    var secondary = function (primaryValue) {
+        var amount = helpers.finiteNumber(primaryValue);
+        var rate = validExchangeRate(currency.exchangeRate);
+        return amount === null || rate === null ? null : amount * rate;
+    };
+    var productSecondary = function (primaryValue) {
+        var rate = validExchangeRate(currency.exchangeRate);
+        if (rate === null) return null;
+        return window.PriceHelpers && window.PriceHelpers.getSecondaryPrice
+            ? window.PriceHelpers.getSecondaryPrice(primaryValue, rate)
+            : secondary(primaryValue);
+    };
+    var primary = function (secondaryValue) {
+        return helpers.convertCurrencyToPrimary(secondaryValue, 'secondary', currency.exchangeRate);
+    };
     function normalizeCurrencySettings(source) {
         var saved = source && typeof source === 'object' ? source : {};
         var normalized = Object.assign({}, DEFAULT_CURRENCY, saved);
         var name = String(saved.secondaryCurrencyName || saved.secondaryCurrencySymbol || DEFAULT_CURRENCY.secondaryCurrencyName).trim();
-        var rate = Number(normalized.exchangeRate);
-        normalized.secondaryCurrencyEnabled = normalized.secondaryCurrencyEnabled === true;
+        var rate = validExchangeRate(saved.exchangeRate);
+        normalized.exchangeRate = rate;
+        normalized.secondaryCurrencyEnabled = saved.secondaryCurrencyEnabled === true && rate !== null;
         normalized.secondaryCurrencyName = name || DEFAULT_CURRENCY.secondaryCurrencyName;
         normalized.secondaryCurrencySymbol = normalized.secondaryCurrencyName;
-        normalized.exchangeRate = Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_CURRENCY.exchangeRate;
         var savedPurchaseCurrency = saved.defaultPurchaseCurrency || saved.defaultInputCurrency;
         normalized.defaultPurchaseCurrency = savedPurchaseCurrency === 'secondary' || (!savedPurchaseCurrency && normalized.secondaryCurrencyEnabled) ? 'secondary' : 'primary';
         normalized.defaultSaleCurrency = saved.defaultSaleCurrency === 'secondary' || (!saved.defaultSaleCurrency && normalized.secondaryCurrencyEnabled) ? 'secondary' : 'primary';
@@ -819,7 +839,9 @@
         if (normalized.secondSalePriceMode === 'decrease' && normalized.secondSalePricePercent > 100) normalized.secondSalePricePercent = null;
         return normalized;
     }
-    function secondaryCurrencyEnabled() { return currency.secondaryCurrencyEnabled === true; }
+    function secondaryCurrencyEnabled() {
+        return currency.secondaryCurrencyEnabled === true && validExchangeRate(currency.exchangeRate) !== null;
+    }
     function secondaryCurrencyName() { return String(currency.secondaryCurrencyName || currency.secondaryCurrencySymbol || DEFAULT_CURRENCY.secondaryCurrencyName); }
     function effectiveCurrencyMode(mode) { return secondaryCurrencyEnabled() && mode === 'secondary' ? 'secondary' : 'primary'; }
     function defaultCurrencyMode(field) { return effectiveCurrencyMode(currency['default' + field.charAt(0).toUpperCase() + field.slice(1) + 'Currency']); }
@@ -850,9 +872,10 @@
         return price(primaryAmount) + ' $';
     }
     function dailySalesTotalLabel(stats) {
-        var displayMode = secondaryCurrencyEnabled() ? currency.defaultPriceDisplayCurrency : 'primary';
-        if (stats.missingSalesRateCount && displayMode === 'secondary') return 'تحويل غير مكتمل — سعر الصرف غير محفوظ';
-        if (stats.missingSalesRateCount && displayMode === 'both') return price(stats.totalPrimary) + ' $ / تحويل غير مكتمل';
+        if (stats.missingSalesRateCount) {
+            return price(stats.totalPrimary) + ' $ / التحويل الثانوي غير مكتمل لـ ' +
+                money(stats.missingSalesRateCount) + ' عملية لعدم وجود سعر صرف تاريخي محفوظ';
+        }
         return formatCurrencyAmounts(stats.totalPrimary, stats.totalSecondary, secondaryCurrencyName());
     }
     function formatPriceCell(primaryValue, secondaryValue, secondaryName) {
@@ -889,8 +912,8 @@
     }
     function formatSalePrice(value, sale) {
         var primaryAmount = Number(value) || 0;
-        var rate = Number(sale && sale.exchangeRateAtSale);
-        if (!Number.isFinite(rate) || rate <= 0) rate = currency.exchangeRate;
+        var rate = historicalExchangeRate(sale);
+        if (rate === null) return price(primaryAmount) + ' $';
         return formatCurrencyAmounts(primaryAmount, primaryAmount * rate, sale && sale.secondaryCurrencyNameAtSale);
     }
     var money = function (value) { return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(value) || 0); };
@@ -935,8 +958,8 @@
     });
     function formatInvoicePrice(value, invoice) {
         var primaryAmount = Number(value) || 0;
-        var rate = Number(invoice && invoice.exchangeRateAtSale);
-        if (!Number.isFinite(rate) || rate <= 0) rate = currency.exchangeRate;
+        var rate = historicalExchangeRate(invoice);
+        if (rate === null) return price(primaryAmount) + ' $';
         var secondaryAmount = primaryAmount * rate;
         var secondaryName = invoice && invoice.secondaryCurrencyNameAtSale || secondaryCurrencyName();
         var mode = invoice && ['primary', 'secondary', 'both'].includes(invoice.invoiceDisplayCurrency)
@@ -945,6 +968,13 @@
         if (mode === 'secondary') return price(secondaryAmount) + ' ' + secondaryName;
         if (mode === 'both') return price(primaryAmount) + ' $ / ' + price(secondaryAmount) + ' ' + secondaryName;
         return price(primaryAmount) + ' $';
+    }
+    function historicalCurrencyNote(sale) {
+        if (historicalExchangeRate(sale) !== null) return '';
+        var message = sale && sale.secondaryCurrencyEnabledAtSale === false
+            ? 'لم تكن العملة الثانوية مفعّلة وقت العملية؛ تُعرض القيم بالدولار فقط.'
+            : 'لا يوجد سعر صرف تاريخي محفوظ؛ تُعرض القيم بالدولار فقط.';
+        return '<p class="sale-record-note">' + esc(message) + '</p>';
     }
     var activeAppSelectControl = null;
     var appSelectControlCount = 0;
@@ -1307,7 +1337,7 @@
     function renderCurrencySettings() {
         $('secondaryCurrencyEnabled').checked = secondaryCurrencyEnabled();
         $('secondaryCurrencyName').value = secondaryCurrencyName();
-        $('currencyExchangeRate').value = String(currency.exchangeRate);
+        $('currencyExchangeRate').value = validExchangeRate(currency.exchangeRate) === null ? '' : String(currency.exchangeRate);
         $('defaultPurchaseCurrency').value = currency.defaultPurchaseCurrency;
         $('defaultSaleCurrency').value = currency.defaultSaleCurrency;
         $('defaultPriceDisplayCurrency').value = currency.defaultPriceDisplayCurrency;
@@ -1345,7 +1375,7 @@
         return {
             secondaryCurrencyEnabled: currency.secondaryCurrencyEnabled,
             secondaryCurrencyName: currency.secondaryCurrencyName,
-            exchangeRate: currency.exchangeRate,
+            exchangeRate: validExchangeRate(currency.exchangeRate) === null ? '' : currency.exchangeRate,
             defaultPurchaseCurrency: currency.defaultPurchaseCurrency,
             defaultSaleCurrency: currency.defaultSaleCurrency,
             defaultPriceDisplayCurrency: currency.defaultPriceDisplayCurrency,
@@ -1389,13 +1419,13 @@
         var settingsLabel = $('secondSalePricePanel').hidden ? 'إعدادات العملة' : 'إعدادات السعر الإضافي';
         var secondaryEnabled = $('secondaryCurrencyEnabled').checked;
         var name = $('secondaryCurrencyName').value.trim();
-        var rate = Number($('currencyExchangeRate').value);
+        var rate = helpers.finiteNumber($('currencyExchangeRate').value);
         if (secondaryEnabled && !name) {
             $('currencySettingsStatus').textContent = 'أدخل اسم العملة الثانوية';
             activateCurrencyPanel('currencySecondaryPanel');
             return false;
         }
-        if (secondaryEnabled && (!Number.isFinite(rate) || rate <= 0)) {
+        if (secondaryEnabled && (rate === null || rate <= 0)) {
             $('currencySettingsStatus').textContent = 'أدخل سعر الصرف';
             activateCurrencyPanel('currencySecondaryPanel');
             return false;
@@ -1426,7 +1456,7 @@
             secondaryCurrencyEnabled: secondaryEnabled,
             secondaryCurrencyName: name || currency.secondaryCurrencyName || DEFAULT_CURRENCY.secondaryCurrencyName,
             secondaryCurrencySymbol: name || currency.secondaryCurrencyName || DEFAULT_CURRENCY.secondaryCurrencyName,
-            exchangeRate: Number.isFinite(rate) && rate > 0 ? rate : currency.exchangeRate,
+            exchangeRate: rate !== null && rate > 0 ? rate : null,
             defaultPurchaseCurrency: $('defaultPurchaseCurrency').value,
             defaultInputCurrency: $('defaultPurchaseCurrency').value,
             defaultSaleCurrency: $('defaultSaleCurrency').value,
@@ -2121,6 +2151,9 @@
                 draft[priceField] = String(secondaryCurrencyEnabled()
                     ? valueFromPrimary(primaryPrice, 'secondary')
                     : primaryPrice);
+            } else if (savedMode === 'secondary' && enteredPrice !== null) {
+                draft[priceField] = '';
+                draft.currencyRateMissing = true;
             }
             draft[currencyField] = savedMode === 'secondary' && secondaryCurrencyEnabled() ? 'secondary' : 'primary';
         });
@@ -5257,6 +5290,7 @@
             else openNewSale(item, state.activeSaleMode === 'second' ? secondSalePrice(item) : item.salePrice, state.activeSaleMode);
         }
 
+        var missingSavedCurrencyRate = false;
         if (state.values && typeof state.values === 'object') {
             Object.keys(state.values).forEach(function (id) {
                 var field = $(id), saved = state.values[id];
@@ -5264,10 +5298,22 @@
                 var locationCurrencyField = id === 'adminPurchasePrice' ? 'purchaseCurrency' : (id === 'adminSalePrice' ? 'saleCurrency' : (id === 'adminSecondSalePrice' ? 'secondSaleCurrency' : ''));
                 var restoredValue = saved.value;
                 if (!secondaryCurrencyEnabled() && state.locationEdit && locationCurrencyField && state.locationEdit[locationCurrencyField] === 'secondary' && number(restoredValue) !== null) {
-                    restoredValue = String(primary(Number(restoredValue)));
+                    var restoredPrimary = primary(Number(restoredValue));
+                    if (restoredPrimary === null) {
+                        restoredValue = '';
+                        missingSavedCurrencyRate = true;
+                    } else {
+                        restoredValue = String(restoredPrimary);
+                    }
                 }
                 if (!secondaryCurrencyEnabled() && id === 'salePrice' && state.saleCurrency === 'secondary' && number(restoredValue) !== null) {
-                    restoredValue = String(primary(Number(restoredValue)));
+                    var restoredSalePrimary = primary(Number(restoredValue));
+                    if (restoredSalePrimary === null) {
+                        restoredValue = '';
+                        missingSavedCurrencyRate = true;
+                    } else {
+                        restoredValue = String(restoredSalePrimary);
+                    }
                 }
                 if (id === 'adminPurchasePrice' && state.locationEdit && state.locationEdit.mode === 'edit') {
                     var editModal = $('locationEditModal');
@@ -5324,7 +5370,7 @@
             updateSingleProductNameConflict(locationModal);
             if (state.locationEdit.mode === 'create') {
                 var savedBulkCurrency = state.locationEdit.bulkCurrency === 'secondary' ? 'secondary' : 'primary';
-                var savedBulkRate = Number(state.locationEdit.bulkExchangeRate);
+                var savedBulkRate = validExchangeRate(currency.exchangeRate);
                 var savedBulkDrafts = Array.isArray(state.locationEdit.bulkProductDrafts)
                     ? state.locationEdit.bulkProductDrafts.slice(0, MAX_BULK_PRODUCTS)
                     : [];
@@ -5336,6 +5382,10 @@
                     typeof state.locationEdit.bulkProductAddDraft === 'object'
                     ? restoreBulkProductDraft(state.locationEdit.bulkProductAddDraft, savedBulkCurrency, savedBulkRate)
                     : null;
+                if (bulkProductDrafts.some(function (draft) { return draft.currencyRateMissing; }) ||
+                    (locationModal._bulkProductAddDraft && locationModal._bulkProductAddDraft.currencyRateMissing)) {
+                    missingSavedCurrencyRate = true;
+                }
                 renderBulkProductRows(locationModal);
                 locationModal.querySelector('#bulkProductTrader').value = typeof state.locationEdit.bulkProductTraderName === 'string'
                     ? state.locationEdit.bulkProductTraderName.slice(0, 120)
@@ -5345,6 +5395,9 @@
                     : '';
                 setProductEntryMode(locationModal, state.locationEdit.productEntryMode === 'bulk' ? 'bulk' : 'single');
             }
+        }
+        if (missingSavedCurrencyRate) {
+            notify('تعذر استعادة بعض الأسعار المدخلة بالعملة الثانوية لعدم وجود سعر صرف محفوظ؛ أعد إدخالها بالعملة الأساسية.');
         }
         selectedItem = item || (state.editingSale && items.find(function (entry) { return entry.id === state.editingSale.itemId; })) || selectedItem;
         editingSale = saleToEdit || null;
@@ -6535,7 +6588,10 @@
             totalAmount: totals ? totals.totalAmount : 0,
             companyProfileAtSale: invoiceCompanyProfileForInvoice(editingInvoice && editingInvoice.companyProfileAtSale),
             exchangeRateAtSale: editingInvoice ? editingInvoice.exchangeRateAtSale : currency.exchangeRate,
-            secondaryCurrencyNameAtSale: editingInvoice ? editingInvoice.secondaryCurrencyNameAtSale : secondaryCurrencyName()
+            secondaryCurrencyNameAtSale: editingInvoice ? editingInvoice.secondaryCurrencyNameAtSale : secondaryCurrencyName(),
+            secondaryCurrencyEnabledAtSale: editingInvoice
+                ? editingInvoice.secondaryCurrencyEnabledAtSale
+                : secondaryCurrencyEnabled()
         });
     }
 
@@ -7113,10 +7169,15 @@
             companyProfileAtSale: invoiceCompanyProfileForInvoice(previousInvoice && previousInvoice.companyProfileAtSale),
             saleCurrency: invoiceCurrencyMode,
             invoiceDisplayCurrency: invoiceDisplayCurrency,
-            exchangeRateAtSale: previousInvoice && !secondaryInputEdited ? previousInvoice.exchangeRateAtSale : currency.exchangeRate,
+            exchangeRateAtSale: previousInvoice && !secondaryInputEdited
+                ? previousInvoice.exchangeRateAtSale
+                : secondaryCurrencyEnabled() ? currency.exchangeRate : null,
             secondaryCurrencyNameAtSale: previousInvoice && !secondaryInputEdited
                 ? previousInvoice.secondaryCurrencyNameAtSale || secondaryCurrencyName()
-                : secondaryCurrencyName(),
+                : secondaryCurrencyEnabled() ? secondaryCurrencyName() : null,
+            secondaryCurrencyEnabledAtSale: previousInvoice && !secondaryInputEdited
+                ? previousInvoice.secondaryCurrencyEnabledAtSale
+                : secondaryCurrencyEnabled(),
             source: SOURCE
         }));
         button.disabled = true;
@@ -7393,9 +7454,10 @@
 
     function inventoryProfitLabel(primaryAmount, secondaryAmount, missingProfitCount, missingRateCount) {
         if (missingProfitCount) return 'غير مكتمل — ربح غير مسجل لبعض العمليات';
-        var displayMode = secondaryCurrencyEnabled() ? currency.defaultPriceDisplayCurrency : 'primary';
-        if (missingRateCount && displayMode === 'secondary') return 'تحويل غير مكتمل — سعر الصرف غير محفوظ';
-        if (missingRateCount && displayMode === 'both') return price(primaryAmount) + ' $ / تحويل غير مكتمل';
+        if (missingRateCount) {
+            return price(primaryAmount) + ' $ / التحويل الثانوي غير مكتمل لـ ' +
+                money(missingRateCount) + ' عملية لعدم وجود سعر صرف تاريخي محفوظ';
+        }
         return formatCurrencyAmounts(primaryAmount, secondaryAmount, secondaryCurrencyName());
     }
 
@@ -7907,13 +7969,16 @@
         if (productCount === null) productCount = lines.length;
         return '<article class="sale-record invoice-sale-record"><div class="sale-record-heading"><span class="sale-number" aria-label="ترتيب العملية في اليوم">' + dayNumber + '</span><h3>' + esc(invoiceName) + '</h3></div>' +
             '<div class="sale-meta"><span>' + esc(date(sale.timestamp)) + '</span><span>رقم الفاتورة: ' + esc(stableSaleNumber(sale)) + '</span><span>الزبون: ' + esc(sale.customerName || '—') + '</span></div>' +
+            historicalCurrencyNote(sale) +
             (sale.customerPhone || sale.customerAddress ? '<div class="sale-meta">' + (sale.customerPhone ? '<span>الهاتف: ' + esc(sale.customerPhone) + '</span>' : '') + (sale.customerAddress ? '<span>العنوان: ' + esc(sale.customerAddress) + '</span>' : '') + '</div>' : '') +
             '<div class="invoice-history-summary"><span>عدد الأصناف: <strong>' + money(productCount) + '</strong></span><span>كمية القطع: <strong>' + money(totalQuantity) + '</strong></span></div>' +
             '<div class="invoice-history-totals">' +
             (discount > 0 ? '<div>الإجمالي قبل الخصم: <strong>' + esc(formatInvoicePrice(gross, sale)) + '</strong></div><div>قيمة الخصم: <strong>' + esc(formatInvoicePrice(discount, sale)) + '</strong></div>' : '') +
             '<div>' + (discount > 0 ? 'الإجمالي النهائي بعد الخصم' : 'الإجمالي') + ': <strong>' + esc(formatInvoicePrice(total, sale)) + '</strong></div>' +
             '<div class="invoice-history-profit">الربح: <strong>' + esc(profit === null ? 'غير مسجل' : formatInvoicePrice(profit, sale)) + '</strong></div></div>' +
-            '<div class="record-actions"><button type="button" data-export-invoice="' + esc(sale.saleId) + '">معاينة وتصدير</button><button type="button" data-edit-invoice="' + esc(sale.saleId) + '">تعديل الفاتورة</button><button type="button" class="cancel-sale" data-cancel-sale="' + esc(sale.saleId) + '">إلغاء الفاتورة</button></div></article>';
+            '<div class="record-actions"><button type="button" data-export-invoice="' + esc(sale.saleId) + '">معاينة وتصدير</button><button type="button" data-edit-invoice="' + esc(sale.saleId) + '">تعديل الفاتورة</button>' +
+            (typeof sale.secondaryCurrencyEnabledAtSale === 'boolean' ? '' : '<button type="button" data-mark-sale-primary-only="' + esc(sale.saleId) + '">تصحيح حالة العملة</button>') +
+            '<button type="button" class="cancel-sale" data-cancel-sale="' + esc(sale.saleId) + '">إلغاء الفاتورة</button></div></article>';
     }
 
     function renderSaleHistoryRecord(sale, dayNumber) {
@@ -7924,12 +7989,61 @@
         return '<article class="sale-record' + saleModeClass + '"><div class="sale-record-heading"><span class="sale-number" aria-label="ترتيب العملية في اليوم">' + dayNumber + '</span><h3>' + esc(sale.itemName || 'منتج') + '</h3></div>' +
             '<div class="sale-meta"><span>' + esc(date(sale.timestamp)) + '</span>' + (sale.saleNumber ? '<span>رقم البيع: ' + esc(String(sale.saleNumber).replace(/^Sale-/i, '')) + '</span>' : '') + salePriceLabel + '</div>' +
             (saleNote ? '<p class="sale-record-note">ملاحظة: ' + esc(saleNote) + '</p>' : '') +
+            historicalCurrencyNote(sale) +
             '<p class="sale-total"><span class="sale-total-row sale-total-unit"><span>سعر البيع للقطعة</span><bdi class="sale-unit-value" dir="auto">' + esc(formatSalePrice(sale.unitPrice, sale)) + '</bdi></span>' +
             '<span class="sale-total-row sale-total-quantity"><span>الكمية المباعة</span><bdi class="sale-quantity-value" dir="auto">' + money(sale.quantity) + '</bdi></span>' +
             '<span class="sale-total-row sale-total-grand"><span>الإجمالي</span><bdi class="sale-grand-total" dir="auto">' + esc(formatSalePrice((Number(sale.unitPrice) || 0) * (Number(sale.quantity) || 0), sale)) + '</bdi></span>' +
             '<span class="sale-total-row sale-total-profit"><span>قيمة الربح</span><bdi class="sale-profit-value" dir="auto">' + esc(saleProfit === null ? 'غير مسجل' : formatSalePrice(saleProfit, sale)) + '</bdi></span></p>' +
             '<div class="record-actions"><button type="button" data-edit-sale="' + esc(sale.saleId) + '">تعديل الكمية/السعر</button>' +
+            (typeof sale.secondaryCurrencyEnabledAtSale === 'boolean' ? '' : '<button type="button" data-mark-sale-primary-only="' + esc(sale.saleId) + '">تصحيح حالة العملة</button>') +
             '<button type="button" class="cancel-sale" data-cancel-sale="' + esc(sale.saleId) + '">إلغاء البيع</button></div></article>';
+    }
+
+    async function markHistoricalSalePrimaryOnly(saleId, button) {
+        var sale = sales.find(function (entry) { return entry && entry.saleId === saleId; });
+        if (!sale || typeof sale.secondaryCurrencyEnabledAtSale === 'boolean') return;
+        var saleName = sale.type === 'invoice'
+            ? 'الفاتورة ' + formatInvoiceNumber(sale.invoiceNumber)
+            : 'البيع للمنتج "' + (sale.itemName || 'منتج') + '"';
+        if (!window.confirm(
+            'هل كانت العملة الثانوية غير مفعّلة عند إجراء ' + saleName + '؟ سيُعرض السعر والربح بالعملة الأساسية فقط، دون تغيير قيم البيع أو الربح.'
+        )) return;
+        if (button) button.disabled = true;
+        var updatedAt = Date.now();
+        var correctedSale = Object.assign({}, sale, {
+            secondaryCurrencyEnabledAtSale: false,
+            updatedAt: updatedAt
+        });
+        try {
+            await userCollection('sales').doc(String(saleId)).update({
+                secondaryCurrencyEnabledAtSale: false,
+                updatedAt: updatedAt
+            });
+            replaceSaleLocally(correctedSale);
+            saveCache();
+            renderHistory();
+            var summarySaved = true;
+            try {
+                await synchronizeDailyProfitSummary(saleId, sale);
+            } catch (summaryError) {
+                summarySaved = false;
+                console.error('Historical currency corrected but daily-profit summary failed:', summaryError);
+            }
+            var auditSaved = await recordDataChange(
+                'updated',
+                'sale',
+                saleId,
+                'تصحيح حالة تفعيل العملة الثانوية وقت البيع',
+                sale,
+                correctedSale
+            );
+            notify('تم تصحيح عرض العملية بالعملة الأساسية فقط' +
+                (summarySaved && auditSaved ? '' : '، لكن تعذر تحديث ملخص الأرباح أو سجل العمليات'));
+        } catch (error) {
+            console.error('Unable to correct historical sale currency:', error);
+            if (button) button.disabled = false;
+            notify(error && error.message ? error.message : 'تعذر تصحيح حالة العملة لهذه العملية.');
+        }
     }
 
     function renderHistory() {
@@ -7952,17 +8066,17 @@
             var saleTotal = sale.type === 'invoice'
                 ? (number(sale.totalAmount) === null ? Math.max(0, (number(sale.grossAmount) || 0) - (number(sale.discountAmount) || 0)) : number(sale.totalAmount))
                 : (Number(sale.unitPrice) || 0) * (Number(sale.quantity) || 0);
-            var saleRate = Number(sale.exchangeRateAtSale);
+            var saleRate = historicalExchangeRate(sale);
             dayStats[key].totalPrimary += saleTotal;
-            if (Number.isFinite(saleRate) && saleRate > 0) dayStats[key].totalSecondary += saleTotal * saleRate;
+            if (saleRate !== null) dayStats[key].totalSecondary += saleTotal * saleRate;
             else dayStats[key].missingSalesRateCount += 1;
             var saleProfit = historySaleProfit(sale);
             if (saleProfit === null) {
                 dayStats[key].missingProfitCount += 1;
             } else {
                 dayStats[key].profitPrimary += saleProfit;
-                var profitRate = number(sale.exchangeRateAtSale);
-                if (profitRate === null || profitRate <= 0) {
+                var profitRate = historicalExchangeRate(sale);
+                if (profitRate === null) {
                     dayStats[key].missingProfitRateCount += 1;
                 } else {
                     dayStats[key].profitSecondary += saleProfit * profitRate;
@@ -8008,12 +8122,10 @@
                     : 'ملخص اليوم غير متاح دون اتصال';
                 if (dayComplete && currentDayStats.missingProfitCount) {
                     profitSummary = 'غير مكتمل: الربح غير مسجل لـ ' + money(currentDayStats.missingProfitCount) + ' عملية';
-                } else if (dayComplete && currentDayStats.missingProfitRateCount && secondaryCurrencyEnabled() && currency.defaultPriceDisplayCurrency !== 'primary') {
-                    profitSummary = currency.defaultPriceDisplayCurrency === 'both'
-                        ? price(currentDayStats.profitPrimary) + ' $ / التحويل غير مكتمل لـ ' + money(currentDayStats.missingProfitRateCount) + ' عملية'
-                        : 'التحويل غير مكتمل لـ ' + money(currentDayStats.missingProfitRateCount) + ' عملية لعدم حفظ سعر الصرف';
-                } else if (dayComplete && currentDayStats.missingSalesRateCount && secondaryCurrencyEnabled()) {
-                    profitSummary = 'التحويل غير مكتمل لـ ' + money(currentDayStats.missingSalesRateCount) + ' عملية لعدم حفظ سعر الصرف';
+                } else if (dayComplete && (currentDayStats.missingProfitRateCount || currentDayStats.missingSalesRateCount)) {
+                    var missingRateCount = Math.max(currentDayStats.missingProfitRateCount, currentDayStats.missingSalesRateCount);
+                    profitSummary = price(currentDayStats.profitPrimary) + ' $ / التحويل الثانوي غير مكتمل لـ ' +
+                        money(missingRateCount) + ' عملية لعدم وجود سعر صرف تاريخي محفوظ';
                 }
                 daySummaryMarkup = '<span class="history-day-summary"><span class="day-total"><span>إجمالي المبيعات</span><strong>' +
                     esc(salesSummary) + '</strong></span><span class="day-profit"><span>إجمالي الأرباح</span><strong>' +
@@ -8179,7 +8291,8 @@
             if (!editingSale) {
                 var guestTrialSale = isGuestTrialUser();
                 var cost = helpers.finiteNumber(selectedItem.purchasePrice);
-                var sale = { itemId: selectedItem.id, itemName: selectedItem.name, quantity: qty, unitPrice: unitPricePrimary, totalAmount: unitPricePrimary * qty, profit: cost === null ? null : (unitPricePrimary - cost) * qty, purchasePriceAtTime: cost, timestamp: Date.now(), saleCurrency: saleCurrencyMode, exchangeRateAtSale: currency.exchangeRate, secondaryCurrencyNameAtSale: secondaryCurrencyName(), source: SOURCE, saleMode: activeSaleMode, salePriceNameAtSale: activeSaleMode === 'second' ? currency.secondSalePriceName : null, note: String($('saleNote').value || '').trim() };
+                var secondaryEnabledAtSale = secondaryCurrencyEnabled();
+                var sale = { itemId: selectedItem.id, itemName: selectedItem.name, quantity: qty, unitPrice: unitPricePrimary, totalAmount: unitPricePrimary * qty, profit: cost === null ? null : (unitPricePrimary - cost) * qty, purchasePriceAtTime: cost, timestamp: Date.now(), saleCurrency: saleCurrencyMode, exchangeRateAtSale: secondaryEnabledAtSale ? currency.exchangeRate : null, secondaryCurrencyNameAtSale: secondaryEnabledAtSale ? secondaryCurrencyName() : null, secondaryCurrencyEnabledAtSale: secondaryEnabledAtSale, source: SOURCE, saleMode: activeSaleMode, salePriceNameAtSale: activeSaleMode === 'second' ? currency.secondSalePriceName : null, note: String($('saleNote').value || '').trim() };
                 sale.saleId = makeMobileSaleId();
                 var stockUpdate;
                 var inventoryMovements;
@@ -8217,6 +8330,9 @@
                     saleCurrency: saleCurrencyMode,
                     exchangeRateAtSale: secondaryPriceEdited ? currency.exchangeRate : editingSale.exchangeRateAtSale,
                     secondaryCurrencyNameAtSale: secondaryPriceEdited ? secondaryCurrencyName() : editingSale.secondaryCurrencyNameAtSale,
+                    secondaryCurrencyEnabledAtSale: secondaryPriceEdited
+                        ? secondaryCurrencyEnabled()
+                        : editingSale.secondaryCurrencyEnabledAtSale,
                     updatedAt: Date.now(),
                     source: SOURCE
                 }));
@@ -8694,7 +8810,9 @@
             purchasePriceAtTime: 'سعر الشراء وقت البيع بالدولار', totalAmount: 'إجمالي المبلغ بالدولار', profit: 'الربح بالدولار',
             profitPrimary: 'الربح بالدولار', profitSecondary: 'الربح بالعملة الثانية', salesPrimary: 'المبيعات بالدولار',
             salesSecondary: 'المبيعات بالعملة الثانية', saleCurrency: 'عملة البيع', exchangeRate: 'سعر الصرف',
-            exchangeRateAtSale: 'سعر الصرف وقت البيع', timestamp: 'التاريخ والوقت', createdAt: 'تاريخ الإنشاء',
+            exchangeRateAtSale: 'سعر الصرف وقت البيع',
+            secondaryCurrencyEnabledAtSale: 'العملة الثانوية مفعلة وقت البيع',
+            timestamp: 'التاريخ والوقت', createdAt: 'تاريخ الإنشاء',
             updatedAt: 'تاريخ التحديث', cancelledAt: 'تاريخ الإلغاء', businessDate: 'تاريخ العمل',
             status: 'الحالة', type: 'النوع', location: 'مكان المنتج', images: 'الصور', image: 'الصورة',
             traderName: 'اسم التاجر',
@@ -9575,9 +9693,11 @@
 
     function purchaseOrderFormatAmount(amount, rate, secondaryName, displayModeOverride) {
         var value = Number(amount) || 0;
-        var exchangeRate = Number(rate);
-        if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) exchangeRate = Number(currency.exchangeRate) || 1;
+        var exchangeRate = validExchangeRate(rate);
         var displayMode = displayModeOverride || (secondaryCurrencyEnabled() ? currency.defaultPriceDisplayCurrency : 'primary');
+        if (exchangeRate === null) {
+            return price(value) + ' $ / لا يوجد سعر صرف محفوظ وقت الطلب';
+        }
         var converted = price(value * exchangeRate);
         var secondaryLabel = secondaryName || secondaryCurrencyName();
         if (displayMode === 'secondary') return converted + ' ' + secondaryLabel;
@@ -9595,8 +9715,8 @@
         if (line.unitPrice === null || line.unitPrice === undefined) return '';
         var entered = purchaseOrderHelpers.finiteNumber(line.unitPriceInput);
         if (entered !== null) return String(entered);
-        var rate = Number(line.unitPriceExchangeRate || purchaseOrderExchangeRate);
-        if (!Number.isFinite(rate) || rate <= 0) rate = 1;
+        var rate = validExchangeRate(line.unitPriceExchangeRate) || validExchangeRate(purchaseOrderExchangeRate);
+        if (line.priceCurrencyMode === 'secondary' && rate === null) return '';
         var inputValue = line.priceCurrencyMode === 'secondary' ? line.unitPrice * rate : line.unitPrice;
         return String(purchaseOrderHelpers.roundMoney(inputValue));
     }
@@ -9804,8 +9924,7 @@
             purchaseOrderSupplierName = '';
             purchaseOrderNote = '';
             purchaseOrderCurrencyMode = defaultCurrencyMode('purchase');
-            purchaseOrderExchangeRate = Number(currency.exchangeRate);
-            if (!Number.isFinite(purchaseOrderExchangeRate) || purchaseOrderExchangeRate <= 0) purchaseOrderExchangeRate = 1;
+            purchaseOrderExchangeRate = validExchangeRate(currency.exchangeRate);
             purchaseOrderSecondaryCurrencyName = secondaryCurrencyName();
             purchaseOrderDirty = false;
             $('purchaseOrderSupplier').value = '';
@@ -9874,7 +9993,7 @@
             items: lines,
             summary: purchaseOrderHelpers.summarize(lines),
             purchaseCurrencyMode: data.purchaseCurrencyMode === 'secondary' ? 'secondary' : 'primary',
-            exchangeRateAtCreation: Number(data.exchangeRateAtCreation) || 1,
+            exchangeRateAtCreation: validExchangeRate(data.exchangeRateAtCreation),
             secondaryCurrencyNameAtCreation: String(data.secondaryCurrencyNameAtCreation || '')
         };
     }
@@ -9975,8 +10094,17 @@
         purchaseOrderExpandedLines = Object.create(null);
         purchaseOrderSupplierName = order.supplierName;
         purchaseOrderNote = order.note;
-        purchaseOrderCurrencyMode = order.purchaseCurrencyMode;
-        purchaseOrderExchangeRate = order.exchangeRateAtCreation;
+        purchaseOrderExchangeRate = validExchangeRate(order.exchangeRateAtCreation);
+        purchaseOrderCurrencyMode = order.purchaseCurrencyMode === 'secondary' && purchaseOrderExchangeRate !== null
+            ? 'secondary'
+            : 'primary';
+        if (purchaseOrderExchangeRate === null) {
+            purchaseOrderLines.forEach(function (line) {
+                line.priceCurrencyMode = 'primary';
+                line.unitPriceInput = line.unitPrice === null || line.unitPrice === undefined ? '' : String(line.unitPrice);
+                line.unitPriceExchangeRate = null;
+            });
+        }
         purchaseOrderSecondaryCurrencyName = order.secondaryCurrencyNameAtCreation || secondaryCurrencyName();
         purchaseOrderDirty = false;
         $('purchaseOrderSupplier').value = purchaseOrderSupplierName;
@@ -10005,6 +10133,9 @@
 
     function purchaseOrderValidatedLines() {
         if (!purchaseOrderLines.length) throw new Error('أضف منتجًا واحدًا على الأقل قبل حفظ الطلبية.');
+        if (purchaseOrderCurrencyMode === 'secondary' && validExchangeRate(purchaseOrderExchangeRate) === null) {
+            throw new Error('لا يوجد سعر صرف محفوظ؛ اختر العملة الأساسية أو أدخل سعر الصرف من إعدادات العملة.');
+        }
         var unregisteredFormHasDraft = String($('purchaseOrderUnregisteredName').value || '').trim() ||
             String($('purchaseOrderUnregisteredPrice').value || '').trim() ||
             String($('purchaseOrderUnregisteredNote').value || '').trim() ||
@@ -10264,14 +10395,20 @@
                 line.unitPriceInput = null;
                 purchaseOrderSetFeedback('أدخل سعرًا صحيحًا غير سالب.', 'error');
             } else {
-                var rate = Number(line.unitPriceExchangeRate || purchaseOrderExchangeRate);
-                if (!Number.isFinite(rate) || rate <= 0) rate = 1;
-                line.unitPriceInput = inputPrice;
-                line.unitPrice = line.priceCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice;
-                line.unitPriceExchangeRate = rate;
-                line.priceInputInvalid = false;
-                delete line.priceRequiredMissing;
-                delete line.priceInputDraft;
+                var rate = validExchangeRate(line.unitPriceExchangeRate) || validExchangeRate(purchaseOrderExchangeRate);
+                if (line.priceCurrencyMode === 'secondary' && rate === null) {
+                    line.unitPrice = null;
+                    line.unitPriceInput = null;
+                    line.priceInputInvalid = true;
+                    purchaseOrderSetFeedback('لا يوجد سعر صرف محفوظ لتحويل السعر إلى العملة الأساسية.', 'error');
+                } else {
+                    line.unitPriceInput = inputPrice;
+                    line.unitPrice = line.priceCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice;
+                    line.unitPriceExchangeRate = line.priceCurrencyMode === 'secondary' ? rate : null;
+                    line.priceInputInvalid = false;
+                    delete line.priceRequiredMissing;
+                    delete line.priceInputDraft;
+                }
             }
             priceField.setAttribute('aria-invalid', String(line.priceInputInvalid || line.priceRequiredMissing));
         }
@@ -10340,8 +10477,11 @@
             return;
         }
         $('purchaseOrderUnregisteredPrice').setAttribute('aria-invalid', 'false');
-        var rate = Number(purchaseOrderExchangeRate);
-        if (!Number.isFinite(rate) || rate <= 0) rate = 1;
+        var rate = validExchangeRate(purchaseOrderExchangeRate);
+        if (purchaseOrderCurrencyMode === 'secondary' && rate === null) {
+            purchaseOrderSetFeedback('لا يوجد سعر صرف محفوظ. اختر العملة الأساسية أو أدخل سعر الصرف من إعدادات العملة.', 'error');
+            return;
+        }
         var unitPrice = inputPrice === null
             ? null
             : purchaseOrderCurrencyMode === 'secondary' ? inputPrice / rate : inputPrice;
@@ -10357,7 +10497,7 @@
                 quantity: quantity,
                 unitPrice: unitPrice,
                 unitPriceInput: inputPrice,
-                unitPriceExchangeRate: rate,
+                unitPriceExchangeRate: purchaseOrderCurrencyMode === 'secondary' ? rate : null,
                 priceCurrencyMode: purchaseOrderCurrencyMode
             }));
             purchaseOrderExpandedLines[addedLineIndex] = false;
@@ -13550,7 +13690,12 @@
         var edit = event.target.closest('[data-edit-sale]');
         var editInvoice = event.target.closest('[data-edit-invoice]');
         var exportInvoice = event.target.closest('[data-export-invoice]');
+        var markPrimaryOnly = event.target.closest('[data-mark-sale-primary-only]');
         var cancel = event.target.closest('[data-cancel-sale]');
+        if (markPrimaryOnly) {
+            await markHistoricalSalePrimaryOnly(markPrimaryOnly.dataset.markSalePrimaryOnly, markPrimaryOnly);
+            return;
+        }
         if (exportInvoice || editInvoice) {
             var invoiceId = exportInvoice ? exportInvoice.dataset.exportInvoice : editInvoice.dataset.editInvoice;
             if (exportInvoice) exportInvoice.disabled = true;
@@ -13668,6 +13813,9 @@
             : 'إجمالي المنتج: ' + formatInvoicePrice(quantity * unitPrice, {
                 exchangeRateAtSale: editingInvoice ? editingInvoice.exchangeRateAtSale : currency.exchangeRate,
                 secondaryCurrencyNameAtSale: editingInvoice ? editingInvoice.secondaryCurrencyNameAtSale : secondaryCurrencyName(),
+                secondaryCurrencyEnabledAtSale: editingInvoice
+                    ? editingInvoice.secondaryCurrencyEnabledAtSale
+                    : secondaryCurrencyEnabled(),
                 invoiceDisplayCurrency: invoiceDisplayCurrency
             });
         if (summaryQuantity) summaryQuantity.textContent = 'الكمية: ' + line.quantityInput;
@@ -13676,6 +13824,7 @@
             summaryPrice.textContent = salePriceLabel + ': ' + (unitPrice === null ? '—' : formatInvoicePrice(unitPrice, {
                 exchangeRateAtSale: currency.exchangeRate,
                 secondaryCurrencyNameAtSale: secondaryCurrencyName(),
+                secondaryCurrencyEnabledAtSale: secondaryCurrencyEnabled(),
                 invoiceDisplayCurrency: invoiceDisplayCurrency
             }));
         }

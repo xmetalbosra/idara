@@ -74,7 +74,8 @@ test('daily contribution derives primary profit and converts using the saved rat
         totalAmount: 6,
         purchasePriceAtTime: 1,
         profit: null,
-        exchangeRateAtSale: 1000
+        exchangeRateAtSale: 1000,
+        secondaryCurrencyEnabledAtSale: true
     });
 
     assert.equal(contribution.salesPrimary, 6);
@@ -99,6 +100,25 @@ test('missing historical exchange rate is reported as incomplete conversion, not
     assert.equal(contribution.missingProfitRateCount, 1);
     assert.equal(contribution.missingSalesRateCount, 1);
     assert.equal(helpers.hasBlockingDailyProfitIssue([contribution]), false);
+});
+
+test('sales made with secondary currency disabled do not use a saved or current conversion rate', () => {
+    const contribution = helpers.dailyProfitContribution({
+        quantity: 1,
+        unitPrice: 2,
+        totalAmount: 2,
+        purchasePriceAtTime: 1,
+        profit: 1,
+        exchangeRateAtSale: 15000,
+        secondaryCurrencyEnabledAtSale: false
+    });
+
+    assert.equal(contribution.salesPrimary, 2);
+    assert.equal(contribution.salesSecondary, 0);
+    assert.equal(contribution.profitPrimary, 1);
+    assert.equal(contribution.profitSecondary, 0);
+    assert.equal(contribution.missingSalesRateCount, 1);
+    assert.equal(contribution.missingProfitRateCount, 1);
 });
 
 test('contribution comparison rejects missing fields and detects exact summary drift', () => {

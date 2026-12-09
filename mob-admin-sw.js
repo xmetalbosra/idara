@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v501';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v503';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -22,13 +22,13 @@ const APP_SHELL = [
     ...EXTERNAL_APP_SHELL,
     './css/mob-admin.css?v=company-social-platforms-stack-1',
     './css/balance-verification.css?v=cash-reconciliation-help-6',
-    './js/mob-admin-helpers.js?v=currency-input-formatting-1',
+    './js/mob-admin-helpers.js?v=sale-currency-snapshots-1',
     './js/user-backup-helpers.js?v=backup-missing-media-1',
     './js/pricingHelpers.js?v=pricing-helper-cleanup-1',
     './js/invoice-renderer.js?v=invoice-number-no-prefix-1',
     './js/purchase-order-helpers.js?v=purchase-order-currency-precision-3',
     './js/purchase-order-renderer.js?v=purchase-order-ux-5',
-    './js/mob-admin.js?v=pending-registration-profile-save-1',
+    './js/mob-admin.js?v=no-default-exchange-rate-1',
     './js/balance-verification.js?v=no-auto-keyboard-1',
     './js/firebase-config.js?v=firebase-project-idara-c96de-1',
     './js/guest-local-store.js?v=local-image-lifecycle-1',
