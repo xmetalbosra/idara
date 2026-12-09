@@ -12663,24 +12663,37 @@
 
     function readBackupPreferences(uid) {
         var raw = localStorage.getItem(backupPreferencesStorageKey(uid));
-        if (raw === null) return { enabled: true, interval: 'weekly', lastBackupAt: 0, nextReminderAt: 0 };
+        if (raw === null) {
+            return {
+                enabled: true,
+                interval: 'weekly',
+                lastBackupAt: 0,
+                nextReminderAt: 0,
+                firstReminderNotBefore: 0
+            };
+        }
         var preferences;
         try {
             preferences = JSON.parse(raw);
         } catch (error) {
             throw new Error('تعذر قراءة تفضيلات التذكير المحفوظة؛ غيّر إعداد التذكير لإعادة حفظها.');
         }
+        var firstReminderNotBefore = preferences && preferences.firstReminderNotBefore !== undefined
+            ? preferences.firstReminderNotBefore
+            : 0;
         if (!userBackupHelpers.isPlainObject(preferences) || typeof preferences.enabled !== 'boolean' ||
             ['daily', 'weekly', 'monthly'].indexOf(preferences.interval) === -1 ||
             !Number.isFinite(preferences.lastBackupAt) || preferences.lastBackupAt < 0 ||
-            !Number.isFinite(preferences.nextReminderAt) || preferences.nextReminderAt < 0) {
+            !Number.isFinite(preferences.nextReminderAt) || preferences.nextReminderAt < 0 ||
+            !Number.isFinite(firstReminderNotBefore) || firstReminderNotBefore < 0) {
             throw new Error('تفضيلات التذكير المحفوظة غير صالحة؛ غيّر إعداد التذكير لإعادة حفظها.');
         }
         return {
             enabled: preferences.enabled,
             interval: preferences.interval,
             lastBackupAt: preferences.lastBackupAt,
-            nextReminderAt: preferences.nextReminderAt
+            nextReminderAt: preferences.nextReminderAt,
+            firstReminderNotBefore: firstReminderNotBefore
         };
     }
 
@@ -12709,6 +12722,10 @@
         status.classList.remove('is-error');
         try {
             var preferences = readBackupPreferences(user.uid);
+            if (preferences.enabled && !preferences.lastBackupAt && !preferences.firstReminderNotBefore) {
+                preferences = userBackupHelpers.ensureInitialReminderDelay(preferences, Date.now());
+                saveBackupPreferences(user.uid, preferences);
+            }
             enabledInput.checked = preferences.enabled;
             intervalInput.value = preferences.interval;
             intervalInput.disabled = !preferences.enabled;
@@ -12740,16 +12757,20 @@
             user = backupCurrentUser();
             var preferences = readBackupPreferences(user.uid);
             var previousInterval = preferences.interval;
+            preferences = userBackupHelpers.ensureInitialReminderDelay(preferences, Date.now());
             preferences.enabled = $('backupReminderEnabled').checked;
             preferences.interval = $('backupReminderInterval').value;
             if (['daily', 'weekly', 'monthly'].indexOf(preferences.interval) === -1) {
                 throw new Error('اختر فترة تذكير صحيحة.');
             }
             if (preferences.enabled && (preferences.interval !== previousInterval || !preferences.nextReminderAt)) {
-                preferences.nextReminderAt = userBackupHelpers.nextReminderAt(
+                var intervalReminderAt = userBackupHelpers.nextReminderAt(
                     preferences.lastBackupAt || Date.now(),
                     preferences.interval
                 );
+                preferences.nextReminderAt = preferences.lastBackupAt
+                    ? intervalReminderAt
+                    : Math.max(intervalReminderAt, preferences.firstReminderNotBefore);
             }
             saveBackupPreferences(user.uid, preferences);
             updateBackupScheduleView(user);
@@ -12806,9 +12827,22 @@
             notify(error.message || 'تعذر التحقق من موعد النسخ الاحتياطي.');
             return;
         }
-        if (!preferences.enabled || (preferences.nextReminderAt && preferences.nextReminderAt > Date.now())) return;
+        if (!preferences.enabled) return;
+        if (!preferences.lastBackupAt && !preferences.firstReminderNotBefore) {
+            preferences = userBackupHelpers.ensureInitialReminderDelay(preferences, Date.now());
+            try {
+                saveBackupPreferences(user.uid, preferences);
+            } catch (error) {
+                console.error('Unable to save the initial backup reminder delay:', error);
+                notify('تعذر حفظ موعد تذكير النسخ الاحتياطي؛ لن تظهر النافذة قبل إعادة التحقق.');
+                return;
+            }
+        }
+        var now = Date.now();
+        if ((!preferences.lastBackupAt && preferences.firstReminderNotBefore > now) ||
+            (preferences.nextReminderAt && preferences.nextReminderAt > now)) return;
         backupReminderShownUid = user.uid;
-        preferences.nextReminderAt = userBackupHelpers.nextReminderAt(Date.now(), preferences.interval);
+        preferences.nextReminderAt = userBackupHelpers.nextReminderAt(now, preferences.interval);
         try {
             saveBackupPreferences(user.uid, preferences);
         } catch (error) {

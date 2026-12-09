@@ -5,6 +5,7 @@
     var VERSION = 1;
     var MAX_DOCUMENTS = 100000;
     var MAX_DEPTH = 30;
+    var INITIAL_REMINDER_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
     var TAG = '__xmetalBackupValue';
     var PURCHASE_ORDER_COUNTER_ID = '_meta_purchase_order_counter';
     var COLLECTIONS = [
@@ -488,6 +489,24 @@
         return date.getTime();
     }
 
+    function ensureInitialReminderDelay(preferences, timestamp) {
+        if (!isPlainObject(preferences) || !Number.isFinite(timestamp) || timestamp < 0) {
+            throw new Error('تفضيلات أو وقت التذكير الأول غير صالح.');
+        }
+        if (preferences.lastBackupAt > 0) return preferences;
+        var firstReminderNotBefore = Number.isFinite(preferences.firstReminderNotBefore) &&
+            preferences.firstReminderNotBefore > 0
+            ? preferences.firstReminderNotBefore
+            : timestamp + INITIAL_REMINDER_DELAY_MS;
+        var nextReminder = Number.isFinite(preferences.nextReminderAt) && preferences.nextReminderAt >= 0
+            ? preferences.nextReminderAt
+            : 0;
+        return Object.assign({}, preferences, {
+            firstReminderNotBefore: firstReminderNotBefore,
+            nextReminderAt: Math.max(nextReminder, firstReminderNotBefore)
+        });
+    }
+
     var api = {
         format: FORMAT,
         version: VERSION,
@@ -502,7 +521,8 @@
         validatePayload: validatePayload,
         remapDocument: remapDocument,
         mergePurchaseOrderCounter: mergePurchaseOrderCounter,
-        nextReminderAt: nextReminderAt
+        nextReminderAt: nextReminderAt,
+        ensureInitialReminderDelay: ensureInitialReminderDelay
     };
 
     global.XMetalUserBackup = api;

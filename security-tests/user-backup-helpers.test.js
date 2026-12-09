@@ -280,3 +280,29 @@ test('monthly reminders clamp month-end dates and weekly reminders advance seven
     assert.equal(backup.nextReminderAt(january31, 'weekly'), nextWeek);
     assert.throws(() => backup.nextReminderAt(january31, 'yearly'), /غير صالح/);
 });
+
+test('the first backup reminder is delayed at least one week without a previous backup', () => {
+    const now = new Date(2026, 11, 9, 12).getTime();
+    const nextWeek = now + 7 * 24 * 60 * 60 * 1000;
+    const preferences = {
+        enabled: true,
+        interval: 'daily',
+        lastBackupAt: 0,
+        nextReminderAt: 0,
+        firstReminderNotBefore: 0
+    };
+
+    const delayed = backup.ensureInitialReminderDelay(preferences, now);
+    assert.equal(delayed.firstReminderNotBefore, nextWeek);
+    assert.equal(delayed.nextReminderAt, nextWeek);
+
+    const rescheduled = backup.ensureInitialReminderDelay({
+        ...delayed,
+        nextReminderAt: backup.nextReminderAt(now, 'daily')
+    }, now);
+    assert.equal(rescheduled.firstReminderNotBefore, nextWeek);
+    assert.equal(rescheduled.nextReminderAt, nextWeek);
+
+    const existingBackup = { ...preferences, lastBackupAt: now };
+    assert.equal(backup.ensureInitialReminderDelay(existingBackup, now), existingBackup);
+});
