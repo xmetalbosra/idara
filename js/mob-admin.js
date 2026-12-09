@@ -225,11 +225,14 @@
     var MAX_BULK_PRODUCTS = 496;
 
     var $ = function (id) { return document.getElementById(id); };
+    var modalReturnFocus = Object.create(null);
+
     function standardizeModalDialog(dialog) {
         if (!dialog || dialog.dataset.standardizedModalHeader === 'true') return;
         var titleId = dialog.getAttribute('aria-labelledby');
         var title = titleId && dialog.querySelector('[id="' + titleId.split(/\s+/)[0] + '"]');
         if (!title) return;
+        title.setAttribute('tabindex', '-1');
 
         var closeButton = dialog.querySelector('.close-button, .balance-verification-close, .location-edit-close, .product-location-close, .product-image-modal-close');
         if (!closeButton && dialog.tagName.toLowerCase() === 'dialog') {
@@ -728,8 +731,10 @@
         currentTheme = themePreference === 'system'
             ? (systemThemeMediaQuery && systemThemeMediaQuery.matches ? 'dark' : 'light')
             : themePreference;
-        document.documentElement.dataset.themePreference = themePreference;
-        document.documentElement.dataset.theme = currentTheme;
+        var themeRoot = document.documentElement;
+        themeRoot.classList.add('theme-switching');
+        themeRoot.dataset.themePreference = themePreference;
+        themeRoot.dataset.theme = currentTheme;
         var themeColor = document.querySelector('meta[name="theme-color"]');
         if (themeColor) themeColor.content = currentTheme === 'dark' ? '#0b1220' : '#f4f7fb';
         var themeButton = $('themeToggleButton');
@@ -759,6 +764,9 @@
                 console.warn('Unable to persist mobile admin theme preference.', error);
             }
         }
+        requestAnimationFrame(function () {
+            themeRoot.classList.remove('theme-switching');
+        });
     }
     applyMobileTheme(themePreference, false);
     if (systemThemeMediaQuery) {
@@ -1511,12 +1519,19 @@
         modal.innerHTML = '<div class="product-image-modal-backdrop" data-close-product-image="true"></div><div class="product-image-modal-content" role="dialog" aria-modal="true" aria-labelledby="productImageModalTitle"><h2 id="productImageModalTitle">معاينة صورة المنتج</h2><button type="button" class="product-image-modal-close" aria-label="إغلاق الصورة">×</button><button type="button" class="product-image-replace" aria-label="استبدال الصورة" title="استبدال الصورة"><i class="fas fa-camera" aria-hidden="true"></i></button><img alt="صورة المنتج" src=""></div>';
         standardizeModalDialog(modal.querySelector('[role="dialog"]'));
         document.body.appendChild(modal);
-        modal.querySelector('.product-image-modal-close').addEventListener('click', function () { modal.hidden = true; });
+        var close = function () {
+            modal.hidden = true;
+            restoreModalFocus('productImageModal');
+        };
+        modal.querySelector('.product-image-modal-close').addEventListener('click', close);
         modal.addEventListener('click', function (event) {
-            if (event.target.hasAttribute('data-close-product-image')) modal.hidden = true;
+            if (event.target.hasAttribute('data-close-product-image')) close();
         });
         document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape' && !modal.hidden) modal.hidden = true;
+            if (event.key === 'Escape' && !modal.hidden && getTopmostModalLayer() === modal) {
+                event.preventDefault();
+                close();
+            }
         });
         modal.querySelector('.product-image-replace').addEventListener('click', function () {
             var item = items.find(function (entry) { return entry.id === modal.dataset.itemId; });
@@ -1528,9 +1543,14 @@
     function openProductImagePicker(item, showImageAfterSave) {
         if (!item || !item.id) return;
         var imageModal = document.getElementById('productImageModal');
-        if (imageModal) imageModal.hidden = true;
+        var imageReturnFocus = imageModal && !imageModal.hidden ? modalReturnFocus.productImageModal : null;
+        if (imageModal) {
+            imageModal.hidden = true;
+            delete modalReturnFocus.productImageModal;
+        }
         var editor = ensureLocationEditModal();
         openLocationEdit(item);
+        if (imageReturnFocus) modalReturnFocus.locationEditModal = imageReturnFocus;
         editor.dataset.showImageAfterSave = showImageAfterSave ? 'true' : 'false';
         editor.querySelectorAll('.admin-image-file-input, .admin-image-camera-input').forEach(function (input) { input.value = ''; });
         editor.querySelector('.admin-image-upload-button').click();
@@ -1548,14 +1568,20 @@
         document.body.appendChild(modal);
         var input = modal.querySelector('#productLocationInput');
         var saveButton = modal.querySelector('.product-location-save');
-        var close = function () { modal.hidden = true; };
+        var close = function () {
+            modal.hidden = true;
+            restoreModalFocus('productLocationModal');
+        };
         modal.querySelector('.product-location-close').addEventListener('click', close);
         modal.querySelector('.product-location-cancel').addEventListener('click', close);
         modal.addEventListener('click', function (event) {
             if (event.target.hasAttribute('data-close-product-location')) close();
         });
         document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape' && !modal.hidden) close();
+            if (event.key === 'Escape' && !modal.hidden && getTopmostModalLayer() === modal) {
+                event.preventDefault();
+                close();
+            }
         });
         modal.querySelector('form').addEventListener('submit', async function (event) {
             event.preventDefault();
@@ -1587,6 +1613,7 @@
     function openProductLocationEditor(item) {
         if (!item || !item.id) return;
         var modal = ensureProductLocationModal();
+        if (modal.hidden) modalReturnFocus.productLocationModal = document.activeElement;
         var hasLocation = Boolean(item.location && String(item.location).trim());
         modal.dataset.itemId = item.id;
         modal.querySelector('#productLocationTitle').textContent = hasLocation ? 'تعديل مكان القطعة' : 'إضافة مكان القطعة';
@@ -1596,6 +1623,7 @@
         modal.querySelector('.product-location-save').disabled = false;
         modal.querySelector('.form-error').textContent = '';
         modal.hidden = false;
+        focusModalInitialElement(modal);
     }
 
     function normalizeImageUrl(value) {
@@ -2693,6 +2721,7 @@
         var backdrop = modal._bulkProductAddBackdrop;
         if (!backdrop || backdrop.hidden) {
             modal.querySelector('.location-edit-content').removeAttribute('aria-hidden');
+            modal.querySelector('.location-edit-content').removeAttribute('inert');
             modal.querySelector('#addBulkProductRow').setAttribute('aria-expanded', 'false');
             if (discardDraft) {
                 modal._bulkProductAddDraft = null;
@@ -2702,6 +2731,7 @@
         }
         closeModal(backdrop.id);
         modal.querySelector('.location-edit-content').removeAttribute('aria-hidden');
+        modal.querySelector('.location-edit-content').removeAttribute('inert');
         modal.querySelector('#addBulkProductRow').setAttribute('aria-expanded', 'false');
         if (discardDraft) {
             modal._bulkProductAddDraft = null;
@@ -2719,6 +2749,7 @@
         renderBulkProductAddDialog(modal);
         openModal(modal._bulkProductAddBackdrop.id);
         modal.querySelector('.location-edit-content').setAttribute('aria-hidden', 'true');
+        modal.querySelector('.location-edit-content').setAttribute('inert', '');
         modal.querySelector('#addBulkProductRow').setAttribute('aria-expanded', 'true');
         modal._bulkProductAddDialog.querySelector('.close-button').focus();
     }
@@ -3266,6 +3297,7 @@
             modal.querySelectorAll('.admin-image-file-input, .admin-image-camera-input').forEach(function (input) { input.value = ''; });
             if (clearLocalImagePreview) clearLocalImagePreview();
             modal.hidden = true;
+            restoreModalFocus('locationEditModal');
             saveUiState();
         };
         modal.querySelector('.location-edit-close').addEventListener('click', close);
@@ -4296,6 +4328,7 @@
 
     function openLocationEdit(item) {
         var modal = ensureLocationEditModal();
+        if (modal.hidden) modalReturnFocus.locationEditModal = document.activeElement;
         if (modal._resetPendingImage) modal._resetPendingImage();
         if (modal._resetBulkInvoiceReferenceImages) modal._resetBulkInvoiceReferenceImages();
         modal.dataset.showImageAfterSave = 'false';
@@ -4363,6 +4396,7 @@
         modal.querySelector('#editExistingProductButton').hidden = true;
         updateSingleProductNameConflict(modal);
         modal.hidden = false;
+        focusModalInitialElement(modal);
         requestAnimationFrame(function () {
             content.style.top = '';
             content.style.left = '';
@@ -4371,6 +4405,7 @@
 
     function openNewProduct() {
         var modal = ensureLocationEditModal();
+        if (modal.hidden) modalReturnFocus.locationEditModal = document.activeElement;
         closeBulkProductAddDialog(modal, false, true);
         if (modal._resetPendingImage) modal._resetPendingImage();
         if (modal._resetBulkInvoiceReferenceImages) modal._resetBulkInvoiceReferenceImages();
@@ -4428,6 +4463,7 @@
         updateAdminProfitLabels(modal);
         updateSingleProductNameConflict(modal);
         modal.hidden = false;
+        focusModalInitialElement(modal);
         requestAnimationFrame(function () {});
     }
 
@@ -5512,6 +5548,66 @@
         }, null);
     }
 
+    function getModalFocusableElements(layer) {
+        return Array.from(layer.querySelectorAll(
+            'a[href], area[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'
+        )).filter(function (element) {
+            var style = window.getComputedStyle(element);
+            return !element.disabled &&
+                element.tabIndex >= 0 &&
+                !element.closest('[hidden], [inert], [aria-hidden="true"]') &&
+                style.visibility !== 'hidden' &&
+                element.getClientRects().length > 0;
+        });
+    }
+
+    function focusModalInitialElement(layer) {
+        var dialog = layer.querySelector('[role="dialog"]') || layer;
+        var title = dialog.querySelector('.modal-dialog-title:not([hidden])');
+        var target = title && title.getClientRects().length ? title : getModalFocusableElements(dialog)[0];
+        if (!target) {
+            dialog.setAttribute('tabindex', '-1');
+            target = dialog;
+        }
+        target.focus();
+    }
+
+    function restoreModalFocus(id) {
+        var target = modalReturnFocus[id];
+        delete modalReturnFocus[id];
+        var topLayer = getTopmostModalLayer();
+        if (target && target.isConnected &&
+            !target.closest('[hidden], [inert], [aria-hidden="true"]') &&
+            (!topLayer || topLayer.contains(target))) {
+            target.focus();
+        }
+    }
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Tab') return;
+        var layer = getTopmostModalLayer();
+        if (!layer) return;
+        var focusable = getModalFocusableElements(layer);
+        if (!focusable.length) {
+            event.preventDefault();
+            focusModalInitialElement(layer);
+            return;
+        }
+        var first = focusable[0];
+        var last = focusable[focusable.length - 1];
+        var activeIndex = focusable.indexOf(document.activeElement);
+        if (!layer.contains(document.activeElement) || activeIndex === -1) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+        }
+    }, true);
+
     var modalScrollNavigationTarget = null;
     var modalScrollNavigationHideTimer = null;
     var modalScrollNavigationManualActive = false;
@@ -5615,9 +5711,19 @@
             });
             return;
         }
-        $(id).hidden = false;
-        if (id === 'invoiceDetailsModal') $('invoiceDetailsModal').removeAttribute('aria-hidden');
+        var modal = $(id);
+        if (modal.hidden) {
+            var returnTarget = document.activeElement;
+            if (returnTarget.closest('#toolbarMenu')) returnTarget = $('toolbarMenuButton');
+            modalReturnFocus[id] = returnTarget;
+        }
+        modal.hidden = false;
+        if (id === 'invoiceDetailsModal') {
+            $('invoiceDetailsModal').removeAttribute('aria-hidden');
+            $('invoiceDetailsModal').removeAttribute('inert');
+        }
         document.body.style.overflow = 'hidden';
+        focusModalInitialElement(modal);
         updateModalScrollNavigation();
     }
     function closeModal(id) {
@@ -5649,11 +5755,13 @@
             purchaseOrderPreviewReturnFocus = null;
             resetPurchaseOrderPreviewOptions();
             $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('aria-hidden');
+            $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('inert');
         }
         if (id === 'purchaseOrderModal' && !$('purchaseOrderUnregisteredModal').hidden) {
             $('purchaseOrderUnregisteredModal').hidden = true;
             $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
             $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('aria-hidden');
+            $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('inert');
         }
         $(id).hidden = true;
         var unregisteredProductReturnFocus = null;
@@ -5661,12 +5769,14 @@
             $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
             if (!$('purchaseOrderModal').hidden) {
                 $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('aria-hidden');
+                $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('inert');
                 unregisteredProductReturnFocus = $('purchaseOrderUnregisteredToggle');
             }
         }
         if (id === 'purchaseOrderPreviewModal') {
             purchaseOrderPreviewRevision += 1;
             $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('aria-hidden');
+            $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('inert');
             $('exportSavedPurchaseOrderButton').disabled = false;
             purchaseOrderPreviewSetStatus('', false);
             var purchaseOrderFocusTarget = purchaseOrderPreviewReturnFocus;
@@ -5681,6 +5791,7 @@
         if (id === 'invoiceDetailsModal') {
             $('invoicePreviewModal').hidden = true;
             $('invoiceDetailsModal').removeAttribute('aria-hidden');
+            $('invoiceDetailsModal').removeAttribute('inert');
             invoicePreviewRevision += 1;
             invoicePreviewExportInvoice = null;
             invoicePreviewReturnFocus = null;
@@ -5689,6 +5800,7 @@
         }
         if (id === 'invoicePreviewModal') {
             $('invoiceDetailsModal').removeAttribute('aria-hidden');
+            $('invoiceDetailsModal').removeAttribute('inert');
             invoicePreviewRevision += 1;
             $('invoiceExportPreviewActions').hidden = true;
             $('confirmInvoiceExport').disabled = false;
@@ -5698,6 +5810,7 @@
             if (returnFocus && returnFocus.isConnected) focusWithoutKeyboard(returnFocus);
             else if (!$('invoiceDetailsModal').hidden) $('previewInvoiceButton').focus();
         }
+        restoreModalFocus(id);
         var hasOpenModal = ['accountModal', 'userProfileModal', 'saleModal', 'invoiceSaleModal', 'invoiceDetailsModal', 'invoicePreviewModal', 'purchaseOrderModal', 'purchaseOrderPreviewModal', 'purchaseOrderUnregisteredModal', 'historyModal', 'inventoryDashboardModal', 'settingsModal', 'categorySettingsModal', 'currencySettingsModal', 'categoryCreateModal', 'categoryEditModal'].some(function (modalId) {
             return !$(modalId).hidden;
         });
@@ -5880,11 +5993,11 @@
                 element.dataset.signature = signature;
                 element.innerHTML =
                 (primaryImage ? '<button class="product-thumb" type="button" data-image-view="' + esc(item.id) + '" aria-label="عرض صورة المنتج"><img src="' + esc(primaryImage.url) + '" alt="' + esc(item.name || 'صورة المنتج') + '"></button>' : '<button class="product-thumb placeholder" type="button" data-image-replace="' + esc(item.id) + '" aria-label="إضافة صورة للمنتج"><span class="product-thumb-placeholder-art" aria-hidden="true"><svg viewBox="0 0 40 40" focusable="false"><rect x="5.5" y="7" width="29" height="26" rx="7" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="25.5" cy="15" r="2.5" fill="currentColor" opacity=".8"/><path d="m8.5 28 8-8 5.2 5.2 3.2-3.2 6.6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/><path d="M12 12h5" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" opacity=".55"/></svg></span><span class="product-thumb-add-badge" aria-hidden="true">+</span></button>') +
-                '<div class="product-title-group"><div class="product-title-heading"><span class="product-card-number" aria-hidden="true"></span><h2 class="product-name product-edit-trigger" role="button" tabindex="0" data-edit-product="' + esc(item.id) + '">' + highlightMatches(item.name || 'منتج', $('productSearch').value) + '</h2></div><p class="product-purchase-price"><strong>سعر الشراء:</strong><span class="product-purchase-price-content"><span class="product-purchase-price-value is-blurred" aria-hidden="true">' + formatCurrentPriceInline(item.purchasePrice) + '</span><button class="purchase-price-visibility" type="button" aria-label="إظهار سعر الشراء" aria-pressed="false" title="إظهار سعر الشراء"><i class="fas fa-eye-slash" aria-hidden="true"></i></button></span></p>' + (categoriesEnabled ? '<p class="product-category">' + esc(categoryName) + '</p>' : '') + '</div>' +
+                '<div class="product-title-group"><div class="product-title-heading"><span class="product-card-number" aria-hidden="true"></span><h2 class="product-name"><button class="product-edit-trigger" type="button" data-edit-product="' + esc(item.id) + '">' + highlightMatches(item.name || 'منتج', $('productSearch').value) + '</button></h2></div><p class="product-purchase-price"><strong>سعر الشراء:</strong><span class="product-purchase-price-content"><span class="product-purchase-price-value is-blurred" aria-hidden="true">' + formatCurrentPriceInline(item.purchasePrice) + '</span><button class="purchase-price-visibility" type="button" aria-label="إظهار سعر الشراء" aria-pressed="false" title="إظهار سعر الشراء"><i class="fas fa-eye-slash" aria-hidden="true"></i></button></span></p>' + (categoriesEnabled ? '<p class="product-category">' + esc(categoryName) + '</p>' : '') + '</div>' +
                 '<p class="stock"><span><span class="stock-label">المتوفر:</span> (<strong>' + money(stock) + '</strong>)</span><span class="stock-divider">|</span><span>(<button class="location-label location-edit-trigger" type="button" data-edit-location="' + esc(item.id) + '">مكان القطعة:</button> <strong class="location-value">' + esc(item.location && String(item.location).trim() ? item.location : 'غير محدد') + '</strong>)</span></p>' +
                 '<div class="prices">' +
-                '<div class="price-option base-price-option"><span class="price-label-with-profit">' + profitBadge(item.purchasePrice, item.salePrice) + '<span>سعر البيع</span></span><button class="price-line price-action base-price" type="button" aria-label="' + esc('سعر البيع: ' + formatCurrentPrice(item.salePrice)) + '" data-sell-item="' + esc(item.id) + '" data-sell-price="' + esc(item.salePrice) + '" data-sell-mode="base" ' + (stock <= 0 ? 'disabled' : '') + '><strong>' + formatCurrentPriceCell(item.salePrice) + '</strong></button></div>' +
-                (extraSalePrice === null ? '' : '<div class="price-option second-sale-price-option"><span class="price-label-with-profit">' + profitBadge(item.purchasePrice, extraSalePrice) + '<span>' + esc(currency.secondSalePriceName) + '</span></span><button class="price-line price-action second-sale-price" type="button" aria-label="' + esc(currency.secondSalePriceName + ': ' + formatCurrentPrice(extraSalePrice)) + '" data-sell-item="' + esc(item.id) + '" data-sell-price="' + esc(extraSalePrice) + '" data-sell-mode="second" ' + (stock <= 0 ? 'disabled' : '') + '><strong>' + formatCurrentPriceCell(extraSalePrice) + '</strong></button></div>') +
+                '<div class="price-option base-price-option"><span class="price-label-with-profit">' + profitBadge(item.purchasePrice, item.salePrice) + '<span>سعر البيع</span></span><button class="price-line price-action base-price" type="button" data-sell-item="' + esc(item.id) + '" data-sell-price="' + esc(item.salePrice) + '" data-sell-mode="base" ' + (stock <= 0 ? 'disabled' : '') + '><span class="visually-hidden">سعر البيع: </span><strong>' + formatCurrentPriceCell(item.salePrice) + '</strong></button></div>' +
+                (extraSalePrice === null ? '' : '<div class="price-option second-sale-price-option"><span class="price-label-with-profit">' + profitBadge(item.purchasePrice, extraSalePrice) + '<span>' + esc(currency.secondSalePriceName) + '</span></span><button class="price-line price-action second-sale-price" type="button" data-sell-item="' + esc(item.id) + '" data-sell-price="' + esc(extraSalePrice) + '" data-sell-mode="second" ' + (stock <= 0 ? 'disabled' : '') + '><span class="visually-hidden">' + esc(currency.secondSalePriceName + ': ') + '</span><strong>' + formatCurrentPriceCell(extraSalePrice) + '</strong></button></div>') +
                 '</div>' +
                 (stock <= 0 ? '<span class="product-expired-badge">منتهية</span>' : '');
             }
@@ -6789,6 +6902,7 @@
             openModal('invoicePreviewModal');
             $('invoicePreviewModal').querySelector('.close-button').focus();
             $('invoiceDetailsModal').setAttribute('aria-hidden', 'true');
+            $('invoiceDetailsModal').setAttribute('inert', '');
         } finally {
             button.disabled = false;
         }
@@ -9722,7 +9836,9 @@
         var exchangeRate = validExchangeRate(rate);
         var displayMode = displayModeOverride || (secondaryCurrencyEnabled() ? currency.defaultPriceDisplayCurrency : 'primary');
         if (exchangeRate === null) {
-            return price(value) + ' $ / لا يوجد سعر صرف محفوظ وقت الطلب';
+            return displayMode === 'primary'
+                ? price(value) + ' $'
+                : price(value) + ' $ / لا يوجد سعر صرف محفوظ وقت الطلب';
         }
         var converted = price(value * exchangeRate);
         var secondaryLabel = secondaryName || secondaryCurrencyName();
@@ -9968,6 +10084,7 @@
             $('purchaseOrderUnregisteredModal').hidden = true;
             $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
             $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('aria-hidden');
+            $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('inert');
             $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ الطلب';
             $('purchaseOrderUnregisteredCurrency').textContent = purchaseOrderPriceCurrency(purchaseOrderCurrencyMode);
             purchaseOrderSetFeedback('', '');
@@ -10148,6 +10265,7 @@
         $('purchaseOrderUnregisteredModal').hidden = true;
         $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
         $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('aria-hidden');
+        $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('inert');
         $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ التعديلات';
         $('purchaseOrderUnregisteredCurrency').textContent = purchaseOrderPriceCurrency(purchaseOrderCurrencyMode);
         purchaseOrderSetFeedback('', '');
@@ -10970,6 +11088,7 @@
         openModal('purchaseOrderPreviewModal');
         $('purchaseOrderPreviewModal').querySelector('.close-button').focus();
         $('purchaseOrderModal').querySelector('[role="dialog"]').setAttribute('aria-hidden', 'true');
+        $('purchaseOrderModal').querySelector('[role="dialog"]').setAttribute('inert', '');
 
         try {
             var prepared = purchaseOrderUseFullPageLayout(await renderer.prepare(order), order);
@@ -12553,6 +12672,7 @@
         openModal('purchaseOrderUnregisteredModal');
         this.setAttribute('aria-expanded', 'true');
         $('purchaseOrderModal').querySelector('[role="dialog"]').setAttribute('aria-hidden', 'true');
+        $('purchaseOrderModal').querySelector('[role="dialog"]').setAttribute('inert', '');
         focusWithoutKeyboard($('purchaseOrderUnregisteredModal').querySelector('.close-button'));
     });
     ['purchaseOrderUnregisteredName', 'purchaseOrderUnregisteredQuantity', 'purchaseOrderUnregisteredPrice', 'purchaseOrderUnregisteredNote'].forEach(function (id) {
@@ -12633,6 +12753,7 @@
     $('loadInventoryArchiveMonth').addEventListener('click', loadSelectedInventoryArchiveMonth);
     var toolbarMenu = $('toolbarMenu');
     var toolbarMenuButton = $('toolbarMenuButton');
+    var toolbarMenuWrap = toolbarMenuButton.parentElement;
     function setToolbarMenuOpen(open) {
         toolbarMenu.hidden = !open;
         toolbarMenuButton.setAttribute('aria-expanded', String(open));
@@ -12643,7 +12764,10 @@
     });
     toolbarMenu.addEventListener('click', function (event) {
         var clickedButton = event.target.closest('button');
-        if (clickedButton && clickedButton.id !== 'accountLogoutButton') setToolbarMenuOpen(false);
+        if (clickedButton && clickedButton.id !== 'accountLogoutButton') {
+            setToolbarMenuOpen(false);
+            if (toolbarMenu.contains(document.activeElement)) toolbarMenuButton.focus();
+        }
     });
     $('refreshDataButton').addEventListener('click', async function () {
         var button = $('refreshDataButton');
@@ -12671,6 +12795,9 @@
             setToolbarMenuOpen(false);
             toolbarMenuButton.focus();
         }
+    });
+    document.addEventListener('keyup', function (event) {
+        if (event.key === 'Tab' && !toolbarMenuWrap.contains(document.activeElement)) setToolbarMenuOpen(false);
     });
     function backupCurrentUser() {
         var user = auth && auth.currentUser;
@@ -13659,17 +13786,11 @@
         if (button.dataset.categoryAction === 'edit') openAdminCategoryEditor(button.dataset.categoryId);
     });
     document.addEventListener('keydown', function (event) {
-        if (event.key !== 'Escape') return;
-        if ($('currencyUnsavedChangesDialog').open) return;
-        if (!$('purchaseOrderUnregisteredModal').hidden) closeModal('purchaseOrderUnregisteredModal');
-        else if (!$('purchaseOrderPreviewModal').hidden) closeModal('purchaseOrderPreviewModal');
-        else if (!$('userProfileModal').hidden) closeModal('userProfileModal');
-        else if (!$('accountModal').hidden) closeModal('accountModal');
-        else if (!$('categoryEditModal').hidden) closeModal('categoryEditModal');
-        else if (!$('categoryCreateModal').hidden) closeModal('categoryCreateModal');
-        else if (!$('categorySettingsModal').hidden) closeModal('categorySettingsModal');
-        else if (!$('currencySettingsModal').hidden) closeModal('currencySettingsModal');
-        else if (!$('settingsModal').hidden) closeModal('settingsModal');
+        if (event.key !== 'Escape' || event.defaultPrevented || $('currencyUnsavedChangesDialog').open) return;
+        var topLayer = getTopmostModalLayer();
+        if (!topLayer || !topLayer.classList.contains('modal-backdrop')) return;
+        event.preventDefault();
+        closeModal(topLayer.id);
     });
     window.addEventListener('beforeunload', function (event) {
         if ($('currencySettingsModal').hidden || !currencySettingsHaveUnsavedChanges()) return;
@@ -13728,16 +13849,11 @@
             var imageElement = modal.querySelector('img');
             imageElement.src = primaryImage.url;
             imageElement.alt = product.name || 'صورة المنتج';
+            if (modal.hidden) modalReturnFocus.productImageModal = document.activeElement;
             modal.hidden = false;
+            focusModalInitialElement(modal);
             return;
         }
-    });
-    $('productsGrid').addEventListener('keydown', function (event) {
-        var locationButton = event.target.closest('[data-edit-product]');
-        if (!locationButton || (event.key !== 'Enter' && event.key !== ' ')) return;
-        event.preventDefault();
-        var locationItem = items.find(function (entry) { return entry.id === locationButton.dataset.editProduct; });
-        if (locationItem) openLocationEdit(locationItem);
     });
     $('addProductButton').addEventListener('click', openNewProduct);
     $('salesHistory').addEventListener('click', async function (event) {
