@@ -31,6 +31,20 @@
         return secondaryEnabled === true && (displayMode === 'secondary' || displayMode === 'both');
     }
 
+    function formatExportFilenameSuffix(timestamp, exportNumber) {
+        if (!Number.isSafeInteger(timestamp) || timestamp < 0 ||
+            !Number.isSafeInteger(exportNumber) || exportNumber < 1) {
+            throw new Error('وقت أو رقم التصدير غير صالح.');
+        }
+        var date = new Date(timestamp);
+        function pad(value, length) {
+            return String(value).padStart(length, '0');
+        }
+        return pad(date.getFullYear(), 4) + pad(date.getMonth() + 1, 2) + pad(date.getDate(), 2) +
+            '-' + pad(date.getHours(), 2) + pad(date.getMinutes(), 2) + pad(date.getSeconds(), 2) +
+            '-' + pad(date.getMilliseconds(), 3) + '-export-' + pad(exportNumber, 4);
+    }
+
     function calculateInvoiceTotals(lines, discountMode, discountValue) {
         var quantity = 0;
         var subtotal = 0;
@@ -218,6 +232,7 @@
         formatCurrencyInput: formatCurrencyInput,
         convertCurrencyToPrimary: convertCurrencyToPrimary,
         shouldDisplayMissingRateNotice: shouldDisplayMissingRateNotice,
+        formatExportFilenameSuffix: formatExportFilenameSuffix,
         calculateInvoiceTotals: calculateInvoiceTotals,
         invoiceStockDeltas: invoiceStockDeltas,
         profitForSale: profitForSale,

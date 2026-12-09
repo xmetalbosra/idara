@@ -563,7 +563,7 @@
             context.textAlign = 'right';
             context.fillStyle = '#555555';
             context.font = '400 7px ' + FONT;
-            context.fillText('تم تطوير التطبيق بواسطة: إبراهيم أبو عمر 0937708649', TABLE_RIGHT, 1161);
+            context.fillText('تم التطوير بواسطة: Bosranos +963 9377 086 49', TABLE_RIGHT, 1161);
             context.restore();
             canvases.push(canvas);
         }

@@ -37,6 +37,15 @@ test('historical rate notices require enabled secondary currency and secondary d
     assert.equal(helpers.shouldDisplayMissingRateNotice(true, 'both'), true);
 });
 
+test('export filename suffixes include local date/time and an export sequence number', () => {
+    const date = new Date(2026, 11, 9, 16, 47, 22, 875);
+    assert.equal(
+        helpers.formatExportFilenameSuffix(date.getTime(), 12),
+        '20261209-164722-875-export-0012'
+    );
+    assert.throws(() => helpers.formatExportFilenameSuffix(date.getTime(), 0), /غير صالح/);
+});
+
 test('missing profit is derived from recorded unit price and purchase cost', () => {
     assert.equal(helpers.profitForSale({
         quantity: 2,

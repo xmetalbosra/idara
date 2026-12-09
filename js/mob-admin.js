@@ -149,6 +149,7 @@
     var invoiceProductPriceModes = Object.create(null);
     var invoiceDraftNumber = null;
     var invoiceNumberReserved = false;
+    var imageExportSequence = 0;
     var invoiceDraftTimestamp = 0;
     var invoicePreviewRevision = 0;
     var invoicePreviewExportInvoice = null;
@@ -6036,6 +6037,13 @@
             : 'غير محدد';
     }
 
+    function nextImageExportSuffix() {
+        imageExportSequence = imageExportSequence >= Number.MAX_SAFE_INTEGER
+            ? 1
+            : imageExportSequence + 1;
+        return helpers.formatExportFilenameSuffix(Date.now(), imageExportSequence);
+    }
+
     function stableSaleNumber(sale) {
         if (sale && sale.type === 'invoice' && Number(sale.invoiceNumber) > 0) {
             return formatInvoiceNumber(sale.invoiceNumber);
@@ -7921,6 +7929,7 @@
             });
             var renderer = window.XMetalInvoiceRenderer;
             var pageCount = renderer.pageCount(exportData);
+            var exportSuffix = nextImageExportSuffix();
             for (var index = 0; index < pageCount; index += 1) {
                 var pages = await renderer.render(exportData, 3, formatInvoicePrice, money, index);
                 var canvas = pages[0];
@@ -7940,7 +7949,7 @@
                 var url = URL.createObjectURL(blob);
                 var link = document.createElement('a');
                 link.href = url;
-                link.download = formatInvoiceNumber(invoice.invoiceNumber) +
+                link.download = formatInvoiceNumber(invoice.invoiceNumber) + '-' + exportSuffix +
                     (pageCount > 1 ? '-صفحة-' + (index + 1) : '') + '.png';
                 document.body.appendChild(link);
                 link.click();
@@ -10648,7 +10657,7 @@
         context.textAlign = 'right';
         context.font = '400 ' + (7 * scale) + 'px CairoLocal, Cairo, Arial, sans-serif';
         context.fillText(
-            'تم تطوير التطبيق بواسطة: إبراهيم أبو عمر 0937708649',
+            'تم التطوير بواسطة: Bosranos +963 9377 086 49',
             800 * scale,
             1161 * scale
         );
@@ -11016,6 +11025,7 @@
             var orderPageTotal = renderer.pageCount(prepared);
             if (!orderPageTotal) throw new Error('لم يتم إنشاء صفحات لتصدير طلب الشراء.');
             var pageTotal = orderPageTotal;
+            var exportSuffix = nextImageExportSuffix();
             var safeOrderName = String(order.serialNumber || order.id || 'saved').replace(/[^a-zA-Z0-9_-]/g, '-');
             for (var pageIndex = 0; pageIndex < pageTotal; pageIndex += 1) {
                 if (accountGeneration !== purchaseOrderAccountGeneration || revision !== purchaseOrderPreviewRevision ||
@@ -11050,7 +11060,7 @@
                 var objectUrl = URL.createObjectURL(blob);
                 var link = document.createElement('a');
                 link.href = objectUrl;
-                link.download = 'purchase-order-' + safeOrderName +
+                link.download = 'purchase-order-' + safeOrderName + '-' + exportSuffix +
                     (pageTotal > 1 ? '-page-' + (pageIndex + 1) : '') + '.png';
                 document.body.appendChild(link);
                 link.click();
