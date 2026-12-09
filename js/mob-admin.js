@@ -842,6 +842,12 @@
     function secondaryCurrencyEnabled() {
         return currency.secondaryCurrencyEnabled === true && validExchangeRate(currency.exchangeRate) !== null;
     }
+    function shouldShowMissingRateNotice(mode) {
+        return helpers.shouldDisplayMissingRateNotice(
+            secondaryCurrencyEnabled(),
+            mode || currency.defaultPriceDisplayCurrency
+        );
+    }
     function secondaryCurrencyName() { return String(currency.secondaryCurrencyName || currency.secondaryCurrencySymbol || DEFAULT_CURRENCY.secondaryCurrencyName); }
     function effectiveCurrencyMode(mode) { return secondaryCurrencyEnabled() && mode === 'secondary' ? 'secondary' : 'primary'; }
     function defaultCurrencyMode(field) { return effectiveCurrencyMode(currency['default' + field.charAt(0).toUpperCase() + field.slice(1) + 'Currency']); }
@@ -872,7 +878,7 @@
         return price(primaryAmount) + ' $';
     }
     function dailySalesTotalLabel(stats) {
-        if (stats.missingSalesRateCount) {
+        if (shouldShowMissingRateNotice() && stats.missingSalesRateCount) {
             return price(stats.totalPrimary) + ' $ / التحويل الثانوي غير مكتمل لـ ' +
                 money(stats.missingSalesRateCount) + ' عملية لعدم وجود سعر صرف تاريخي محفوظ';
         }
@@ -970,7 +976,12 @@
         return price(primaryAmount) + ' $';
     }
     function historicalCurrencyNote(sale) {
-        if (historicalExchangeRate(sale) !== null) return '';
+        var displayMode = sale && sale.type === 'invoice'
+            ? (['primary', 'secondary', 'both'].includes(sale.invoiceDisplayCurrency)
+                ? sale.invoiceDisplayCurrency
+                : defaultInvoiceDisplayCurrency())
+            : currency.defaultPriceDisplayCurrency;
+        if (!shouldShowMissingRateNotice(displayMode) || historicalExchangeRate(sale) !== null) return '';
         var message = sale && sale.secondaryCurrencyEnabledAtSale === false
             ? 'لم تكن العملة الثانوية مفعّلة وقت العملية؛ تُعرض القيم بالدولار فقط.'
             : 'لا يوجد سعر صرف تاريخي محفوظ؛ تُعرض القيم بالدولار فقط.';
@@ -7454,7 +7465,7 @@
 
     function inventoryProfitLabel(primaryAmount, secondaryAmount, missingProfitCount, missingRateCount) {
         if (missingProfitCount) return 'غير مكتمل — ربح غير مسجل لبعض العمليات';
-        if (missingRateCount) {
+        if (shouldShowMissingRateNotice() && missingRateCount) {
             return price(primaryAmount) + ' $ / التحويل الثانوي غير مكتمل لـ ' +
                 money(missingRateCount) + ' عملية لعدم وجود سعر صرف تاريخي محفوظ';
         }
@@ -8086,17 +8097,22 @@
         function isCompleteDay() {
             return salesHistoryLoaded && !salesHistoryOffline;
         }
+        var secondaryEnabledForDisplay = secondaryCurrencyEnabled();
+        var showSecondaryCurrencyWarnings = shouldShowMissingRateNotice();
         var todayKey = dayKey(Date.now());
         var todayStats = dayStats[todayKey] || null;
         var todayComplete = Boolean(todayStats && isCompleteDay());
-        var todayTotal = todayStats && (!todayComplete || todayStats.missingSalesRateCount)
+        var todayTotal = !secondaryEnabledForDisplay
             ? null
-            : todayStats ? todayStats.totalSecondary : 0;
+            : todayStats && (!todayComplete || todayStats.missingSalesRateCount)
+                ? null
+                : todayStats ? todayStats.totalSecondary : 0;
         window.xmetalDailySalesTotal = todayTotal;
         window.dispatchEvent(new CustomEvent('xmetal:daily-sales-total', { detail: {
             total: todayTotal,
             primary: todayStats && todayComplete ? todayStats.totalPrimary : todayStats ? null : 0,
-            incomplete: Boolean(todayStats && (!todayComplete || todayStats.missingSalesRateCount))
+            incomplete: Boolean(todayStats && (!todayComplete ||
+                (secondaryEnabledForDisplay && todayStats.missingSalesRateCount)))
         } }));
         var dayGroups = [];
         ordered.forEach(function (sale) {
@@ -8122,7 +8138,8 @@
                     : 'ملخص اليوم غير متاح دون اتصال';
                 if (dayComplete && currentDayStats.missingProfitCount) {
                     profitSummary = 'غير مكتمل: الربح غير مسجل لـ ' + money(currentDayStats.missingProfitCount) + ' عملية';
-                } else if (dayComplete && (currentDayStats.missingProfitRateCount || currentDayStats.missingSalesRateCount)) {
+                } else if (dayComplete && showSecondaryCurrencyWarnings &&
+                    (currentDayStats.missingProfitRateCount || currentDayStats.missingSalesRateCount)) {
                     var missingRateCount = Math.max(currentDayStats.missingProfitRateCount, currentDayStats.missingSalesRateCount);
                     profitSummary = price(currentDayStats.profitPrimary) + ' $ / التحويل الثانوي غير مكتمل لـ ' +
                         money(missingRateCount) + ' عملية لعدم وجود سعر صرف تاريخي محفوظ';

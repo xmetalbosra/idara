@@ -27,6 +27,10 @@
         return Number.isFinite(primaryAmount) ? primaryAmount : null;
     }
 
+    function shouldDisplayMissingRateNotice(secondaryEnabled, displayMode) {
+        return secondaryEnabled === true && (displayMode === 'secondary' || displayMode === 'both');
+    }
+
     function calculateInvoiceTotals(lines, discountMode, discountValue) {
         var quantity = 0;
         var subtotal = 0;
@@ -213,6 +217,7 @@
         finiteNumber: finiteNumber,
         formatCurrencyInput: formatCurrencyInput,
         convertCurrencyToPrimary: convertCurrencyToPrimary,
+        shouldDisplayMissingRateNotice: shouldDisplayMissingRateNotice,
         calculateInvoiceTotals: calculateInvoiceTotals,
         invoiceStockDeltas: invoiceStockDeltas,
         profitForSale: profitForSale,

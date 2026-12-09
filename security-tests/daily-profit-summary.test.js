@@ -29,6 +29,14 @@ test('secondary currency conversion requires a valid positive exchange rate', ()
     assert.equal(helpers.convertCurrencyToPrimary(31, 'primary', 0), 31);
 });
 
+test('historical rate notices require enabled secondary currency and secondary display mode', () => {
+    assert.equal(helpers.shouldDisplayMissingRateNotice(false, 'secondary'), false);
+    assert.equal(helpers.shouldDisplayMissingRateNotice(false, 'both'), false);
+    assert.equal(helpers.shouldDisplayMissingRateNotice(true, 'primary'), false);
+    assert.equal(helpers.shouldDisplayMissingRateNotice(true, 'secondary'), true);
+    assert.equal(helpers.shouldDisplayMissingRateNotice(true, 'both'), true);
+});
+
 test('missing profit is derived from recorded unit price and purchase cost', () => {
     assert.equal(helpers.profitForSale({
         quantity: 2,
