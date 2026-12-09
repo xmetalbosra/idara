@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=company-social-platforms-stack-1">
+    <link rel="stylesheet" href="css/mob-admin.css?v=auth-input-ltr-1">
     <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-6">
 </head>
 <body class="mob-admin-page">
@@ -71,13 +71,13 @@
             <div class="auth-header" id="loginHeader"><h2 id="loginTitle">تسجيل الدخول إلى حسابك</h2></div>
             <form id="loginForm" class="auth-form" autocomplete="on">
                 <label for="email">البريد الإلكتروني</label>
-                <input id="email" type="email" autocomplete="username" placeholder="name@example.com" required>
+                <input id="email" type="email" autocomplete="username" placeholder="name@example.com" dir="ltr" required>
                 <label class="auth-field" for="password">
                     <div class="field-header-row">
                         <span class="field-label">كلمة المرور</span>
                         <button id="showLoginPassword" class="password-visibility-toggle" type="button" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار كلمة المرور</button>
                     </div>
-                    <input id="password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••••" required>
+                    <input id="password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••••" dir="ltr" required>
                 </label>
                 <div class="login-links-row">
                     <button class="forgot-password-button" id="forgotPasswordButton" type="button">هل نسيت كلمة المرور؟</button>
@@ -116,17 +116,17 @@
                 <label for="registerPhone">رقم الهاتف</label>
                 <input id="registerPhone" type="tel" inputmode="tel" maxlength="32" autocomplete="tel" dir="ltr" placeholder="رقم الهاتف" required>
                 <label for="registerEmail">البريد الإلكتروني</label>
-                <input id="registerEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
+                <input id="registerEmail" type="email" autocomplete="email" placeholder="name@example.com" dir="ltr" required>
                 <label class="auth-field" for="registerPassword">
                     <div class="field-header-row">
                         <span class="field-label">كلمة المرور</span>
                         <button id="showRegisterPasswords" class="password-visibility-toggle" type="button" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار كلمة المرور</button>
                     </div>
-                    <input id="registerPassword" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" required>
+                    <input id="registerPassword" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" dir="ltr" required>
                 </label>
                 <label class="auth-field" for="registerPasswordConfirm">
                     <span class="field-label">تأكيد كلمة المرور</span>
-                    <input id="registerPasswordConfirm" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" required>
+                    <input id="registerPasswordConfirm" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" dir="ltr" required>
                 </label>
                 <div class="auth-policy-consent">
                     <input id="registerPrivacyConsent" type="checkbox" required aria-label="أوافق على سياسة الخصوصية وشروط الاستخدام">
@@ -262,7 +262,7 @@
             <button class="primary-button" id="retryAccessStatusButton" type="button" hidden>إعادة المحاولة</button>
             <button class="secondary-auth-button" id="signOutPendingButton" type="button">تسجيل الخروج</button>
             <footer class="app-footer">
-                <p>تم التطوير بواسطة: <span>إبراهيم المقداد</span></p>
+                <p>Developed by: <span>Bosranos</span></p>
                 <nav class="app-footer-links" aria-label="روابط التواصل مع المطور">
                     <a href="https://wa.me/963937708649" target="_blank" rel="noopener noreferrer" aria-label="محادثة واتساب مع إبراهيم المقداد">
                         <i class="fab fa-whatsapp" aria-hidden="true"></i><span>wa.me/963937708649</span>
@@ -318,7 +318,7 @@
         <div class="empty-state" id="productsEmpty" hidden>لا توجد منتجات متاحة</div>
         <footer class="app-footer">
             <button class="app-footer-privacy-link" type="button" data-open-privacy>سياسة الخصوصية والاستخدام</button>
-            <p>تم التطوير بواسطة: <span>إبراهيم المقداد</span></p>
+            <p>Developed by: <span>Bosranos</span></p>
             <nav class="app-footer-links" aria-label="روابط التواصل مع المطور">
                 <a href="https://wa.me/963937708649" target="_blank" rel="noopener noreferrer" aria-label="محادثة واتساب مع إبراهيم المقداد">
                     <i class="fab fa-whatsapp" aria-hidden="true"></i><span>wa.me/963937708649</span>

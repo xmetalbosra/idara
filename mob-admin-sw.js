@@ -1,5 +1,5 @@
 const APP_CACHE_PREFIX = 'idara-mob-admin-sall-';
-const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v504';
+const CACHE_NAME = APP_CACHE_PREFIX + '8001c-v505';
 const CACHE_METADATA_NAME = APP_CACHE_PREFIX + 'metadata-v1';
 const ACTIVE_CACHE_KEY = new URL('__idara_active_cache__', self.registration.scope).href;
 const PENDING_CACHE_KEY = new URL('__idara_pending_cache__', self.registration.scope).href;
@@ -20,7 +20,7 @@ const APP_SHELL = [
     './index.html',
     './manifest.json',
     ...EXTERNAL_APP_SHELL,
-    './css/mob-admin.css?v=company-social-platforms-stack-1',
+    './css/mob-admin.css?v=auth-input-ltr-1',
     './css/balance-verification.css?v=cash-reconciliation-help-6',
     './js/mob-admin-helpers.js?v=sale-currency-snapshots-1',
     './js/user-backup-helpers.js?v=backup-initial-reminder-1',

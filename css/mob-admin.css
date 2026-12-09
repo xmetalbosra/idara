@@ -131,6 +131,7 @@ h1, h2, p { margin-top: 0; } .login-card h1 { margin-bottom: 4px; font-size: 1.4
 .invitation-email bdi { color: var(--text); unicode-bidi: isolate; }
 form { text-align: right; } label { display: block; margin: 14px 0 6px; color: var(--text); font-weight: 700; font-size: .88rem; }
 .auth-form { display: grid; gap: 8px; }
+.auth-form input[type="email"], .auth-form input[type="password"] { direction: ltr; text-align: left; }
 .auth-form label:not(.auth-field) { margin: 0 0 -4px; }
 .auth-field { display: grid; gap: 8px; margin: 0; }
 .field-header-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
