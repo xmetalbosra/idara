@@ -3036,6 +3036,22 @@
         modal.querySelector('#bulkInvoiceDetailsToggle').setAttribute('aria-expanded', String(expanded));
     }
 
+    function setAdminProductMoreExpanded(modal, expanded) {
+        var fields = modal.querySelector('#adminProductMoreFields');
+        var toggle = modal.querySelector('#adminProductMoreToggle');
+        if (!fields || !toggle) return;
+        fields.hidden = !expanded;
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.hidden = expanded;
+        if (expanded) {
+            window.requestAnimationFrame(function () {
+                if (!fields.hidden && toggle.hidden) fields.focus({ preventScroll: true });
+            });
+        } else {
+            toggle.querySelector('span').textContent = 'المزيد';
+        }
+    }
+
     function setProductEntryMode(modal, mode) {
         setBulkInvoiceDetailsExpanded(modal, false);
         var bulkMode = modal.dataset.mode === 'create' && mode === 'bulk';
@@ -3043,6 +3059,7 @@
             closeBulkProductAddDialog(modal, false, true);
         }
         modal.dataset.productEntryMode = bulkMode ? 'bulk' : 'single';
+        if (bulkMode) setAdminProductMoreExpanded(modal, false);
         modal.querySelector('#locationEditEntryModes').hidden = modal.dataset.mode !== 'create';
         modal.querySelector('#locationEditForm').hidden = bulkMode;
         modal.querySelector('#bulkProductForm').hidden = !bulkMode;
@@ -3173,9 +3190,9 @@
             '<div><label for="adminSalePrice">سعر البيع <span id="adminSaleCurrencyLabel"></span></label><div class="admin-currency-input"><input id="adminSalePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="sale" data-modal-save-change aria-label="تبديل عملة سعر البيع">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="sale" aria-live="polite" hidden></small></div>' +
             '<div class="admin-second-sale-price-field" hidden></div>' +
             '<div class="admin-quantity-field"><div class="admin-quantity-heading"><span class="admin-quantity-label-group"><label for="adminQuantity" id="adminQuantityLabel">الكمية</label><button type="button" class="admin-quantity-help" id="adminQuantityHelp" data-admin-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة" hidden>؟</button></span><small id="adminQuantityStock" class="admin-current-stock" hidden></small></div><input id="adminQuantity" type="number" min="0" step="any" required></div>' +
-            '</div><div class="admin-location-fields"><div><label for="locationEditInput">مكان القطعة</label><input id="locationEditInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"></div><div class="admin-product-note-field"><label for="adminProductNote">ملاحظة</label><input id="adminProductNote" type="text" maxlength="40" autocomplete="off" placeholder="ملاحظة اختيارية للمنتج"></div>' +
+            '</div><div class="admin-product-more-section"><div id="adminProductMoreFields" class="admin-product-more-fields" role="group" aria-label="تفاصيل إضافية للمنتج" tabindex="-1" hidden><div class="admin-location-fields"><div><label for="locationEditInput">مكان القطعة</label><input id="locationEditInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"></div><div class="admin-product-note-field"><label for="adminProductNote">ملاحظة</label><input id="adminProductNote" type="text" maxlength="40" autocomplete="off" placeholder="ملاحظة اختيارية للمنتج"></div>' +
             '<div class="admin-image-field"><div class="admin-image-label-row"><span class="admin-image-label">صورة المنتج</span><input id="imageUrlEditInput" type="hidden"><input class="admin-image-camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input class="admin-image-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>' +
-            '<div class="admin-image-url-row"></div><small class="admin-image-upload-status" role="status" aria-live="polite"></small><div class="admin-image-preview-row" hidden><button type="button" class="admin-image-rotate-button" data-modal-save-change aria-label="تدوير الصورة 90 درجة لليمين" title="تدوير الصورة 90 درجة لليمين"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><div class="admin-image-preview"><img alt="معاينة صورة المنتج"><span></span></div><button type="button" class="admin-image-clear-button" data-modal-save-change aria-label="إزالة الصورة" title="إزالة الصورة"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div>' +
+            '<div class="admin-image-url-row"></div><small class="admin-image-upload-status" role="status" aria-live="polite"></small><div class="admin-image-preview-row" hidden><button type="button" class="admin-image-rotate-button" data-modal-save-change aria-label="تدوير الصورة 90 درجة لليمين" title="تدوير الصورة 90 درجة لليمين"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><div class="admin-image-preview"><img alt="معاينة صورة المنتج"><span></span></div><button type="button" class="admin-image-clear-button" data-modal-save-change aria-label="إزالة الصورة" title="إزالة الصورة"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div></div><button type="button" id="adminProductMoreToggle" class="admin-product-more-toggle" aria-expanded="false" aria-controls="adminProductMoreFields"><span>المزيد</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5"></path></svg></button></div>' +
             '<div class="location-edit-feedback"><p class="form-error" id="locationEditError" role="alert"></p><button type="button" class="existing-product-edit-button" id="editExistingProductButton" hidden>اضغط لتعديله</button></div></div>' +
             '<div class="location-edit-actions"><button type="button" class="location-edit-cancel">إلغاء</button><button type="submit" class="location-edit-save" data-modal-save data-modal-save-scope="locationEditForm" disabled>حفظ التعديل</button><button type="submit" class="location-edit-save-another" data-modal-save data-modal-save-scope="locationEditForm" value="save-and-add" disabled hidden>حفظ وإضافة غيره</button></div></form>' +
             '<form id="bulkProductForm" class="bulk-product-form" novalidate hidden>' +
@@ -3297,6 +3314,9 @@
             label.appendChild(profit);
         });
         document.body.appendChild(modal);
+        modal.querySelector('#adminProductMoreToggle').addEventListener('click', function () {
+            setAdminProductMoreExpanded(modal, modal.querySelector('#adminProductMoreToggle').getAttribute('aria-expanded') !== 'true');
+        });
         createBulkProductAddDialog(modal);
         var locationEditForm = modal.querySelector('#locationEditForm');
         var priceWarning = document.createElement('div');
@@ -4486,6 +4506,7 @@
     function openLocationEdit(item) {
         var modal = ensureLocationEditModal();
         if (modal.hidden) modalReturnFocus.locationEditModal = document.activeElement;
+        setAdminProductMoreExpanded(modal, false);
         setLastAddedProductNotice(modal, '');
         try {
             clearLastAddedProductName(storageScopeUid);
@@ -4573,6 +4594,7 @@
         if (typeof lastAddedProductName !== 'string') lastAddedProductName = '';
         var modal = ensureLocationEditModal();
         if (modal.hidden) modalReturnFocus.locationEditModal = document.activeElement;
+        setAdminProductMoreExpanded(modal, false);
         closeBulkProductAddDialog(modal, false, true);
         if (modal._resetPendingImage) modal._resetPendingImage();
         if (modal._resetBulkInvoiceReferenceImages) modal._resetBulkInvoiceReferenceImages();

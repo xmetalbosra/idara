@@ -518,6 +518,14 @@ input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-rad
 .below-cost-warning-actions button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .admin-edit-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 9px; }
 .admin-edit-fields.is-restocking-product .admin-quantity-field { grid-column: 1 / -1; }
+.admin-product-more-section { width: 100%; }
+.admin-product-more-fields[hidden] { display: none; }
+.admin-product-more-toggle[hidden] { display: none; }
+.admin-product-more-toggle { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 36px; margin: 8px 0 2px; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--blue) 28%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--blue-bg) 55%, var(--surface)); color: var(--blue); font-size: .73rem; font-weight: 800; transition: background-color .18s ease, border-color .18s ease; }
+.admin-product-more-toggle:hover { border-color: var(--blue); background: color-mix(in srgb, var(--blue-bg) 75%, var(--surface)); }
+.admin-product-more-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.admin-product-more-toggle svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; transition: transform .18s ease; }
+.admin-product-more-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .admin-quantity-field { min-width: 0; }
 .admin-quantity-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; }
 .admin-quantity-label-group { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; }
