@@ -43,7 +43,7 @@
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <title>إدارة</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="css/mob-admin.css?v=accessibility-contrast-5">
+    <link rel="stylesheet" href="css/mob-admin.css?v=modal-save-footer-bottom-1">
     <link rel="stylesheet" href="css/balance-verification.css?v=cash-reconciliation-help-6">
 </head>
 <body class="mob-admin-page">
@@ -408,7 +408,7 @@
                                 <p>يمكن إضافة حتى 3 أرقام.</p>
                             </div>
                             <div id="companyContacts" class="company-contacts"></div>
-                            <button class="secondary-button company-add-contact" id="addCompanyContactButton" type="button">إضافة هاتف</button>
+                            <button class="secondary-button company-add-contact" id="addCompanyContactButton" type="button" data-modal-save-change>إضافة هاتف</button>
                         </section>
                     </section>
                     <section class="company-tab-panel" id="companySocialPanel" role="tabpanel" aria-labelledby="companySocialTab" hidden>
@@ -436,7 +436,7 @@
                         </section>
                     </section>
                     <p class="form-error company-profile-status" id="companyProfileStatus" role="status" aria-live="polite"></p>
-                    <button class="primary-button" id="saveCompanyProfileButton" type="submit">حفظ بيانات الشركة</button>
+                    <button class="primary-button" id="saveCompanyProfileButton" type="submit" data-modal-save data-modal-save-scope="companyProfileForm" disabled>حفظ التعديل</button>
                 </form>
             </div>
         </section>
@@ -478,7 +478,7 @@
                                 </label>
                             </div>
                             <p class="account-settings-status" id="accountError" role="status" aria-live="polite"></p>
-                            <button class="primary-button" id="saveAccountButton" type="submit">حفظ بيانات الحساب</button>
+                            <button class="primary-button" id="saveAccountButton" type="submit" data-modal-save data-modal-save-scope="accountForm" disabled>حفظ التعديل</button>
                         </form>
                     </section>
                     <section class="settings-section account-settings-section">
@@ -559,7 +559,7 @@
                         </button>
                         <div class="invoice-product-dropdown" id="invoiceProductDropdown" hidden>
                             <div class="invoice-product-search-sticky">
-                                <input id="invoiceProductSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="ابحث عن منتج" aria-label="ابحث عن منتج للفاتورة">
+                                <input id="invoiceProductSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="ابحث عن منتج" aria-label="ابحث عن منتج للفاتورة" data-no-modal-save-dirty>
                             </div>
                             <div class="invoice-product-choices" id="invoiceProductChoices" role="group" aria-label="اختر منتجات الفاتورة"></div>
                         </div>
@@ -608,12 +608,12 @@
                 <fieldset class="invoice-discount-options">
                     <legend>تفعيل الخصم</legend>
                     <div class="invoice-discount-option">
-                        <button type="button" data-invoice-discount-mode="percentage" aria-pressed="false">خصم مئوي</button>
+                        <button type="button" data-invoice-discount-mode="percentage" data-modal-save-change aria-pressed="false">خصم مئوي</button>
                         <label class="invoice-discount-value" id="invoicePercentDiscountWrap" for="invoicePercentDiscount"><input id="invoicePercentDiscount" type="number" min="0.01" max="100" step="0.01" inputmode="decimal" aria-label="نسبة الخصم بالمئة" placeholder="0" disabled><span>%</span></label>
                     </div>
                     <div class="invoice-discount-option">
-                        <button type="button" data-invoice-discount-mode="amount" aria-pressed="false">خصم بمبلغ ثابت</button>
-                        <div class="invoice-discount-value" id="invoiceAmountDiscountWrap"><input id="invoiceAmountDiscount" type="text" inputmode="decimal" data-currency-amount-input aria-label="قيمة الخصم بالعملة المحددة" placeholder="0" disabled><button id="invoiceAmountDiscountCurrencyToggle" type="button" aria-label="تبديل عملة مبلغ الخصم" hidden>⇄</button><span id="invoiceCurrencyLabel">$</span></div>
+                        <button type="button" data-invoice-discount-mode="amount" data-modal-save-change aria-pressed="false">خصم بمبلغ ثابت</button>
+                        <div class="invoice-discount-value" id="invoiceAmountDiscountWrap"><input id="invoiceAmountDiscount" type="text" inputmode="decimal" data-currency-amount-input aria-label="قيمة الخصم بالعملة المحددة" placeholder="0" disabled><button id="invoiceAmountDiscountCurrencyToggle" type="button" data-modal-save-change aria-label="تبديل عملة مبلغ الخصم" hidden>⇄</button><span id="invoiceCurrencyLabel">$</span></div>
                     </div>
                 </fieldset>
             </fieldset>
@@ -651,7 +651,7 @@
             <label for="editCategoryName">اسم الفئة</label>
             <input id="editCategoryName" type="text" maxlength="100" autocomplete="off" placeholder="اسم الفئة">
             <div class="category-edit-actions">
-                <button class="primary-button" id="saveEditedCategory" type="button">حفظ التعديلات</button>
+                <button class="primary-button" id="saveEditedCategory" type="button" data-modal-save data-modal-save-scope="categoryEditModal" disabled>حفظ التعديل</button>
                 <button class="category-edit-delete" id="deleteEditedCategory" type="button">حذف الفئة</button>
             </div>
             <p class="form-error" id="categoryEditError" role="alert"></p>
@@ -856,10 +856,10 @@
                     <section class="category-settings-panel" id="assignCategoryProductsPanel" role="tabpanel" aria-labelledby="assignCategoryProductsTab" hidden>
                         <div class="category-assignment">
                             <label for="manageCategorySelect">الفئة المحددة</label>
-                            <select id="manageCategorySelect"><option value="">اختر فئة</option></select>
-                            <input id="manageProductSearch" type="text" inputmode="search" placeholder="ابحث عن منتج" autocomplete="off" aria-label="البحث في المنتجات المتاحة للفئة">
+                            <select id="manageCategorySelect" data-no-modal-save-dirty><option value="">اختر فئة</option></select>
+                            <input id="manageProductSearch" type="text" inputmode="search" placeholder="ابحث عن منتج" autocomplete="off" aria-label="البحث في المنتجات المتاحة للفئة" data-no-modal-save-dirty>
                             <div id="manageProductsChecklist" class="category-products-checklist"></div>
-                            <button class="primary-button" id="saveCategoryProducts" type="button">حفظ منتجات الفئة</button>
+                            <button class="primary-button" id="saveCategoryProducts" type="button" data-modal-save data-modal-save-scope="assignCategoryProductsPanel" disabled>حفظ التعديل</button>
                             <p class="form-error" id="categoryManageError" role="alert"></p>
                         </div>
                     </section>
@@ -965,7 +965,7 @@
                         </div>
                     </div>
                 </section>
-                <button class="primary-button" id="saveCurrencySettings" type="button">حفظ إعدادات العملة</button>
+                <button class="primary-button" id="saveCurrencySettings" type="button" data-modal-save data-modal-save-scope="currencySettingsModal" disabled>حفظ التعديل</button>
                 <p class="form-error" id="currencySettingsStatus" role="status" aria-live="polite"></p>
             </section>
         </section>
@@ -1023,7 +1023,7 @@
                         </button>
                         <div class="purchase-order-picker-dropdown" id="purchaseOrderPickerDropdown" hidden>
                             <div class="purchase-order-search-controls">
-                                <input id="purchaseOrderProductSearch" type="search" inputmode="search" autocomplete="off" aria-label="ابحث عن منتج" placeholder="ابحث عن منتج">
+                                <input id="purchaseOrderProductSearch" type="search" inputmode="search" autocomplete="off" aria-label="ابحث عن منتج" placeholder="ابحث عن منتج" data-no-modal-save-dirty>
                                 <div class="purchase-order-sort-control">
                                     <button class="purchase-order-sort-toggle" id="purchaseOrderSortToggle" type="button" aria-label="الترتيب حسب الكمية من الأقل إلى الأكثر" aria-pressed="true">
                                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h8M4 11h6M4 16h4M18 5v14m-3-3 3 3 3-3"></path></svg>
@@ -1058,7 +1058,7 @@
                 <section class="purchase-order-summary-section" aria-label="القيمة الإجمالية للطلبية">
                     <h3 class="purchase-order-summary-title" id="purchaseOrderSummaryTitle">المجموع المتوقع</h3>
                     <div class="purchase-order-summary" id="purchaseOrderSummary" aria-live="polite"></div>
-                    <button class="primary-button purchase-order-save-button" id="purchaseOrderSaveButton" type="button"><i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ الطلب</button>
+                    <button class="primary-button purchase-order-save-button" id="purchaseOrderSaveButton" type="button" data-modal-save data-modal-save-scope="purchaseOrderComposePanel" disabled><i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ الطلب</button>
                     <p class="purchase-order-unpriced-warning" id="purchaseOrderUnpricedWarning" role="status" hidden></p>
                     <p class="purchase-order-feedback" id="purchaseOrderFeedback" role="status" aria-live="polite"></p>
                 </section>
@@ -1145,7 +1145,7 @@
     <script src="js/invoice-renderer.js?v=export-footer-bosranos-1"></script>
     <script src="js/purchase-order-helpers.js?v=purchase-order-currency-precision-3"></script>
     <script src="js/purchase-order-renderer.js?v=purchase-order-ux-5"></script>
-    <script src="js/mob-admin.js?v=accessibility-controls-9"></script>
+    <script src="js/mob-admin.js?v=accessibility-controls-10"></script>
     <script src="js/balance-verification.js?v=no-auto-keyboard-1"></script>
 </body>
 </html>

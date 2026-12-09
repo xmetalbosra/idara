@@ -1335,9 +1335,7 @@
     }
 
     function updateCurrencySaveButtonLabel() {
-        $('saveCurrencySettings').textContent = $('secondSalePricePanel').hidden
-            ? 'حفظ إعدادات العملة'
-            : 'حفظ إعدادات السعر الإضافي';
+        $('saveCurrencySettings').textContent = 'حفظ التعديل';
     }
 
     function activateCurrencyPanel(panelId) {
@@ -1367,6 +1365,7 @@
         $('secondSalePricePercent').value = currency.secondSalePricePercent === null ? '' : String(currency.secondSalePricePercent);
         updateCurrencySettingsControls();
         updateCurrencySaveButtonLabel();
+        $('saveCurrencySettings').disabled = !currencySettingsHaveUnsavedChanges();
     }
 
     function normalizeCurrencyFormValue(value) {
@@ -1411,7 +1410,7 @@
     }
 
     function requestCurrencySettingsAction(action) {
-        if ($('saveCurrencySettings').disabled) return;
+        if ($('saveCurrencySettings').dataset.saving === 'true') return;
         if (!currencySettingsHaveUnsavedChanges()) {
             action();
             return;
@@ -1470,6 +1469,7 @@
         }
         var button = $('saveCurrencySettings');
         button.disabled = true;
+        button.dataset.saving = 'true';
         $('currencySettingsStatus').textContent = 'جارٍ حفظ ' + settingsLabel + '...';
         var previousSettings = Object.assign({}, currency);
         var settings = normalizeCurrencySettings({
@@ -1505,7 +1505,8 @@
             $('currencySettingsStatus').textContent = 'تعذر حفظ ' + settingsLabel;
             return false;
         } finally {
-            button.disabled = false;
+            button.dataset.saving = 'false';
+            button.disabled = !currencySettingsHaveUnsavedChanges();
         }
     }
 
@@ -1563,7 +1564,7 @@
         modal.id = 'productLocationModal';
         modal.className = 'product-location-modal';
         modal.hidden = true;
-        modal.innerHTML = '<div class="product-location-backdrop" data-close-product-location="true"></div><section class="product-location-content" role="dialog" aria-modal="true" aria-labelledby="productLocationTitle"><button type="button" class="product-location-close" aria-label="إغلاق">×</button><p class="eyebrow">مكان القطعة</p><h2 id="productLocationTitle"></h2><p class="product-location-name"></p><form><label for="productLocationInput">مكان القطعة</label><input id="productLocationInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"><div class="product-location-actions"><button type="button" class="product-location-cancel">إلغاء</button><button type="submit" class="product-location-save">حفظ</button></div><p class="form-error" role="alert"></p></form></section>';
+        modal.innerHTML = '<div class="product-location-backdrop" data-close-product-location="true"></div><section class="product-location-content" role="dialog" aria-modal="true" aria-labelledby="productLocationTitle"><button type="button" class="product-location-close" aria-label="إغلاق">×</button><p class="eyebrow">مكان القطعة</p><h2 id="productLocationTitle"></h2><p class="product-location-name"></p><form id="productLocationForm"><label for="productLocationInput">مكان القطعة</label><input id="productLocationInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"><div class="product-location-actions"><button type="button" class="product-location-cancel">إلغاء</button><button type="submit" class="product-location-save" data-modal-save data-modal-save-scope="productLocationForm" disabled>حفظ التعديل</button></div><p class="form-error" role="alert"></p></form></section>';
         standardizeModalDialog(modal.querySelector('[role="dialog"]'));
         document.body.appendChild(modal);
         var input = modal.querySelector('#productLocationInput');
@@ -1591,10 +1592,13 @@
             var error = modal.querySelector('.form-error');
             error.textContent = '';
             saveButton.disabled = true;
+            saveButton.dataset.saving = 'true';
+            var saved = false;
             try {
                 var location = input.value.trim();
                 await userCollection('items').doc(item.id).update({ location: location, updatedAt: Date.now() });
                 item.location = location;
+                saved = true;
                 var logSaved = await recordDataChange('updated', 'item', item.id, 'تحديث مكان المنتج', itemBefore, item);
                 saveCache();
                 close();
@@ -1604,7 +1608,8 @@
                 error.textContent = 'تعذر حفظ مكان القطعة حاليًا. حاول مجددًا.';
                 console.error(saveError);
             } finally {
-                saveButton.disabled = false;
+                saveButton.dataset.saving = 'false';
+                saveButton.disabled = saved;
             }
         });
         return modal;
@@ -1619,10 +1624,11 @@
         modal.querySelector('#productLocationTitle').textContent = hasLocation ? 'تعديل مكان القطعة' : 'إضافة مكان القطعة';
         modal.querySelector('.product-location-name').textContent = item.name || 'منتج';
         modal.querySelector('#productLocationInput').value = hasLocation ? String(item.location).trim() : '';
-        modal.querySelector('.product-location-save').textContent = hasLocation ? 'حفظ التعديل' : 'حفظ';
-        modal.querySelector('.product-location-save').disabled = false;
+        modal.querySelector('.product-location-save').textContent = 'حفظ التعديل';
+        modal.querySelector('.product-location-save').disabled = true;
         modal.querySelector('.form-error').textContent = '';
         modal.hidden = false;
+        ensureModalSaveFooter(modal);
         focusModalInitialElement(modal);
     }
 
@@ -2244,7 +2250,7 @@
         modal.querySelector('#adminQuantityStock').hidden = false;
         modal.querySelector('#adminQuantityHelp').hidden = false;
         modal.querySelector('#adminQuantity').value = '';
-        modal.querySelector('.location-edit-save').textContent = 'حفظ التعديلات';
+        modal.querySelector('.location-edit-save').textContent = 'حفظ التعديل';
         modal.querySelector('#locationEditEyebrow').textContent = 'تعديل منتج مسجل وإضافة كمية';
         updateSingleProductNameConflict(modal);
         if (persistState !== false) saveUiState();
@@ -2987,6 +2993,7 @@
             button.setAttribute('aria-pressed', String(button.dataset.productEntryMode === modal.dataset.productEntryMode));
         });
         updateSingleProductNameConflict(modal);
+        ensureModalSaveFooter(modal);
     }
 
     function prepareBulkProductEntries(modal) {
@@ -3081,15 +3088,15 @@
             '<p class="location-edit-product" id="locationEditProduct"></p><form id="locationEditForm"><div class="location-edit-form-scroll-content">' +
             '<label for="adminProductName">اسم المنتج</label><input id="adminProductName" type="text" maxlength="200" autocomplete="off" required>' +
             '<div class="admin-edit-fields">' +
-            '<div><label for="adminPurchasePrice">سعر الشراء <span id="adminPurchaseCurrencyLabel">$</span></label><div class="admin-currency-input"><input id="adminPurchasePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="purchase" aria-label="تبديل عملة سعر الشراء">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="purchase" aria-live="polite" hidden></small></div>' +
-            '<div><label for="adminSalePrice">سعر البيع <span id="adminSaleCurrencyLabel"></span></label><div class="admin-currency-input"><input id="adminSalePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="sale" aria-label="تبديل عملة سعر البيع">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="sale" aria-live="polite" hidden></small></div>' +
+            '<div><label for="adminPurchasePrice">سعر الشراء <span id="adminPurchaseCurrencyLabel">$</span></label><div class="admin-currency-input"><input id="adminPurchasePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="purchase" data-modal-save-change aria-label="تبديل عملة سعر الشراء">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="purchase" aria-live="polite" hidden></small></div>' +
+            '<div><label for="adminSalePrice">سعر البيع <span id="adminSaleCurrencyLabel"></span></label><div class="admin-currency-input"><input id="adminSalePrice" type="text" inputmode="decimal" data-currency-amount-input required><button type="button" data-admin-currency-toggle="sale" data-modal-save-change aria-label="تبديل عملة سعر البيع">⇄</button></div><small class="admin-currency-preview" data-admin-currency-preview="sale" aria-live="polite" hidden></small></div>' +
             '<div class="admin-second-sale-price-field" hidden></div>' +
             '<div class="admin-quantity-field"><div class="admin-quantity-heading"><span class="admin-quantity-label-group"><label for="adminQuantity" id="adminQuantityLabel">الكمية</label><button type="button" class="admin-quantity-help" id="adminQuantityHelp" data-admin-quantity-help aria-label="معلومة عن الكمية المشتراة الجديدة" hidden>؟</button></span><small id="adminQuantityStock" class="admin-current-stock" hidden></small></div><input id="adminQuantity" type="number" min="0" step="any" required></div>' +
             '</div><div class="admin-location-fields"><div><label for="locationEditInput">الموقع</label><input id="locationEditInput" type="text" maxlength="120" autocomplete="off" placeholder="مثال: رف 12"></div>' +
             '<div class="admin-image-field"><div class="admin-image-label-row"><span class="admin-image-label">صورة المنتج</span><input id="imageUrlEditInput" type="hidden"><input class="admin-image-camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input class="admin-image-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>' +
-            '<div class="admin-image-url-row"></div><small class="admin-image-upload-status" role="status" aria-live="polite"></small><div class="admin-image-preview-row" hidden><button type="button" class="admin-image-rotate-button" aria-label="تدوير الصورة 90 درجة لليمين" title="تدوير الصورة 90 درجة لليمين"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><div class="admin-image-preview"><img alt="معاينة صورة المنتج"><span></span></div><button type="button" class="admin-image-clear-button" aria-label="إزالة الصورة" title="إزالة الصورة"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div>' +
+            '<div class="admin-image-url-row"></div><small class="admin-image-upload-status" role="status" aria-live="polite"></small><div class="admin-image-preview-row" hidden><button type="button" class="admin-image-rotate-button" data-modal-save-change aria-label="تدوير الصورة 90 درجة لليمين" title="تدوير الصورة 90 درجة لليمين"><i class="fas fa-rotate-right" aria-hidden="true"></i></button><div class="admin-image-preview"><img alt="معاينة صورة المنتج"><span></span></div><button type="button" class="admin-image-clear-button" data-modal-save-change aria-label="إزالة الصورة" title="إزالة الصورة"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div>' +
             '<div class="location-edit-feedback"><p class="form-error" id="locationEditError" role="alert"></p><button type="button" class="existing-product-edit-button" id="editExistingProductButton" hidden>اضغط لتعديله</button></div></div>' +
-            '<div class="location-edit-actions"><button type="button" class="location-edit-cancel">إلغاء</button><button type="submit" class="location-edit-save">حفظ</button></div></form>' +
+            '<div class="location-edit-actions"><button type="button" class="location-edit-cancel">إلغاء</button><button type="submit" class="location-edit-save" data-modal-save data-modal-save-scope="locationEditForm" disabled>حفظ التعديل</button></div></form>' +
             '<form id="bulkProductForm" class="bulk-product-form" novalidate hidden>' +
             '<div class="bulk-product-scroll-content">' +
             '<div class="bulk-product-sticky-actions">' +
@@ -3278,6 +3285,7 @@
             saveButton.hidden = active;
             cancelDeleteButton.hidden = !active;
             confirmDeleteButton.hidden = !active;
+            ensureModalSaveFooter(modal);
         };
         var discardPendingImage = null;
         var close = function () {
@@ -3293,7 +3301,7 @@
             modal.querySelector('.admin-image-upload-button').disabled = false;
             modal.querySelector('.admin-image-camera-button').disabled = false;
             modal.querySelector('#imageUrlEditInput').disabled = false;
-            modal.querySelector('.location-edit-save').disabled = false;
+            modal.querySelector('.location-edit-save').disabled = true;
             modal.querySelectorAll('.admin-image-file-input, .admin-image-camera-input').forEach(function (input) { input.value = ''; });
             if (clearLocalImagePreview) clearLocalImagePreview();
             modal.hidden = true;
@@ -3756,6 +3764,7 @@
                 return;
             }
             save.disabled = true;
+            save.dataset.saving = 'true';
             try {
                 var name = modal.querySelector('#adminProductName').value.trim(), location = input.value.trim(), imageInput = modal.querySelector('#imageUrlEditInput').value.trim(), imageUrl = pendingCompressedImage ? uploadedPendingImageUrl : normalizeImageUrl(imageInput);
                 var guestImageMode = isGuestTrialUser();
@@ -3999,6 +4008,7 @@
                 console.error(updateError);
             } finally {
                 modal._abortImageUpload = null;
+                save.dataset.saving = 'false';
                 imageUploadButton.disabled = false;
                 imageCameraButton.disabled = false;
                 imageUrlInput.disabled = false;
@@ -4336,7 +4346,7 @@
         modal.querySelector('.admin-image-upload-button').disabled = false;
         modal.querySelector('.admin-image-camera-button').disabled = false;
         modal.querySelector('#imageUrlEditInput').disabled = false;
-        modal.querySelector('.location-edit-save').disabled = false;
+        modal.querySelector('.location-edit-save').disabled = true;
         modal.dataset.mode = 'edit';
         modal.dataset.itemId = item.id;
         resetLocationProductRestockMode(modal);
@@ -4352,7 +4362,7 @@
         modal.querySelector('#locationEditTitle').hidden = true;
         modal.querySelector('#locationEditEyebrow').textContent = 'تعديل بيانات المنتج';
         modal.querySelector('#locationEditTitle').textContent = 'تعديل المنتج';
-        modal.querySelector('.location-edit-save').textContent = 'حفظ';
+        modal.querySelector('.location-edit-save').textContent = 'حفظ التعديل';
         modal.querySelector('#locationEditProduct').textContent = item.name || 'منتج';
         modal.querySelector('#locationEditProduct').hidden = true;
         modal.querySelector('#adminProductName').value = item.name || '';
@@ -4396,6 +4406,7 @@
         modal.querySelector('#editExistingProductButton').hidden = true;
         updateSingleProductNameConflict(modal);
         modal.hidden = false;
+        ensureModalSaveFooter(modal);
         focusModalInitialElement(modal);
         requestAnimationFrame(function () {
             content.style.top = '';
@@ -4413,7 +4424,7 @@
         modal.querySelector('.admin-image-upload-button').disabled = false;
         modal.querySelector('.admin-image-camera-button').disabled = false;
         modal.querySelector('#imageUrlEditInput').disabled = false;
-        modal.querySelector('.location-edit-save').disabled = false;
+        modal.querySelector('.location-edit-save').disabled = true;
         modal.querySelector('#bulkProductSave').disabled = false;
         modal.dataset.mode = 'create';
         modal.dataset.itemId = '';
@@ -4463,6 +4474,7 @@
         updateAdminProfitLabels(modal);
         updateSingleProductNameConflict(modal);
         modal.hidden = false;
+        ensureModalSaveFooter(modal);
         focusModalInitialElement(modal);
         requestAnimationFrame(function () {});
     }
@@ -4666,6 +4678,7 @@
             var panel = $(button.dataset.categoryTab);
             if (panel) panel.hidden = !active;
         });
+        ensureModalSaveFooter($('categorySettingsModal'));
     }
 
     async function createAdminCategory() {
@@ -4755,6 +4768,8 @@
         }
         var save = $('saveCategoryProducts');
         save.disabled = true;
+        save.dataset.saving = 'true';
+        var saved = false;
         try {
             var changesBefore = changes.map(function (change) { return Object.assign({}, change.item); });
             for (var start = 0; start < changes.length; start += 450) {
@@ -4775,13 +4790,15 @@
                 return Object.assign({}, change.item, { categoryId: change.categoryId, categoryName: change.categoryName });
             }));
             managedCategorySelection = new Set(items.filter(function (item) { return item.categoryId === categoryId; }).map(function (item) { return item.id; }));
+            saved = true;
             renderAdminCategorySettings();
             notify('تم تحديث منتجات الفئة' + (logSaved ? '' : '، لكن تعذر تسجيل العملية'));
         } catch (errorValue) {
             console.error('Mobile admin category assignment failed:', errorValue);
             error.textContent = 'تعذر حفظ منتجات الفئة؛ تحقق من الاتصال ثم أعد المحاولة';
         } finally {
-            save.disabled = false;
+            save.dataset.saving = 'false';
+            save.disabled = saved;
         }
     }
 
@@ -4791,6 +4808,7 @@
         $('categoryEditModal').dataset.categoryId = categoryId;
         $('editCategoryName').value = category.name || '';
         $('categoryEditError').textContent = '';
+        $('saveEditedCategory').disabled = true;
         openModal('categoryEditModal');
     }
 
@@ -4806,6 +4824,8 @@
         }
         var save = $('saveEditedCategory');
         save.disabled = true;
+        save.dataset.saving = 'true';
+        var saved = false;
         error.textContent = '';
         try {
             var linkedProducts = items.filter(function (item) { return item.categoryId === categoryId; });
@@ -4828,6 +4848,7 @@
             });
             renderAdminCategorySettings();
             saveCache();
+            saved = true;
             closeModal('categoryEditModal');
             var logSaved = await recordDataChange('updated', 'category', categoryId, 'تعديل اسم الفئة ومنتجاتها', before, {
                 category: Object.assign({}, category),
@@ -4838,7 +4859,8 @@
             console.error('Mobile admin category update failed:', errorValue);
             error.textContent = 'تعذر تحديث الفئة حاليًا';
         } finally {
-            save.disabled = false;
+            save.dataset.saving = 'false';
+            save.disabled = saved;
         }
     }
 
@@ -5703,6 +5725,83 @@
         updateModalScrollNavigation();
     }
 
+    var modalSaveFormCounter = 0;
+
+    function modalSaveScope(button, dialog) {
+        if (button.form) return button.form;
+        var scopeId = button.dataset.modalSaveScope;
+        return scopeId ? $(scopeId) : dialog;
+    }
+
+    function modalSaveOwnerVisible(button, dialog) {
+        var scope = modalSaveScope(button, dialog);
+        var hiddenAncestor = button.closest('[hidden]');
+        var dialogHidden = dialog.closest('[hidden]');
+        return Boolean(scope && !button.hidden && !scope.hidden && !scope.closest('[hidden]') &&
+            (!hiddenAncestor || hiddenAncestor.classList.contains('modal-save-footer')) && !dialogHidden);
+    }
+
+    function ensureModalSaveFooter(modal) {
+        var dialog = modal.querySelector('[role="dialog"]') || modal;
+        var footer = Array.from(dialog.children).find(function (child) {
+            return child.classList.contains('modal-save-footer');
+        });
+        var saveButtons = Array.from(dialog.querySelectorAll('[data-modal-save]'));
+        saveButtons.forEach(function (button) {
+            if (!modalSaveOwnerVisible(button, dialog)) return;
+            if (!footer) {
+                footer = document.createElement('div');
+                footer.className = 'modal-save-footer';
+                dialog.appendChild(footer);
+            }
+            if (button.closest('.modal-save-footer')) return;
+            var originalParent = button.parentElement;
+            if (originalParent.classList.contains('location-edit-actions') ||
+                originalParent.classList.contains('product-location-actions') ||
+                originalParent.classList.contains('invoice-details-actions') ||
+                originalParent.classList.contains('purchase-order-summary-section')) {
+                originalParent.classList.add('has-detached-save');
+            }
+            if (button.form) {
+                if (!button.form.id) button.form.id = 'modal-save-form-' + (++modalSaveFormCounter);
+                button.setAttribute('form', button.form.id);
+            }
+            footer.appendChild(button);
+        });
+        if (footer) {
+            footer.hidden = !Array.from(footer.querySelectorAll('[data-modal-save]')).some(function (button) {
+                return modalSaveOwnerVisible(button, dialog);
+            });
+        }
+    }
+
+    function enableModalSaveButton(button) {
+        if (button && button.dataset.saving !== 'true') button.disabled = false;
+    }
+
+    function markModalSaveChanged(source) {
+        var hiddenAncestor = source && source.closest('[hidden]');
+        if (!source || source.closest('[data-no-modal-save-dirty]') ||
+            (hiddenAncestor && hiddenAncestor !== source)) return;
+        var dialog = source.closest('[role="dialog"]');
+        if (!dialog || dialog.closest('[hidden]')) return;
+        Array.from(dialog.querySelectorAll('[data-modal-save]')).forEach(function (button) {
+            var scope = modalSaveScope(button, dialog);
+            if (scope && (scope === source || scope.contains(source))) enableModalSaveButton(button);
+        });
+    }
+
+    document.addEventListener('input', function (event) {
+        markModalSaveChanged(event.target);
+    }, true);
+    document.addEventListener('change', function (event) {
+        markModalSaveChanged(event.target);
+    }, true);
+    document.addEventListener('click', function (event) {
+        var changed = event.target.closest('[data-modal-save-change]');
+        if (changed) markModalSaveChanged(changed);
+    });
+
     function openModal(id) {
         if (!$('currencySettingsModal').hidden && id !== 'currencySettingsModal') {
             requestCurrencySettingsAction(function () {
@@ -5718,6 +5817,7 @@
             modalReturnFocus[id] = returnTarget;
         }
         modal.hidden = false;
+        ensureModalSaveFooter(modal);
         if (id === 'invoiceDetailsModal') {
             $('invoiceDetailsModal').removeAttribute('aria-hidden');
             $('invoiceDetailsModal').removeAttribute('inert');
@@ -5734,7 +5834,7 @@
             purchaseOrderDirty = false;
         }
         if (id === 'currencySettingsModal') {
-            if ($('saveCurrencySettings').disabled) return false;
+            if ($('saveCurrencySettings').dataset.saving === 'true') return false;
             if (currencySettingsHaveUnsavedChanges()) {
                 requestCurrencySettingsAction(function () { closeModal(id); });
                 return false;
@@ -6316,11 +6416,11 @@
                 : '<div class="invoice-product-price-options" role="group" aria-label="اختيار سعر البيع لـ ' +
                     esc(item.name || 'منتج') + '">' +
                     '<button class="invoice-product-price-option' + (selectedMode === 'base' ? ' is-active' : '') +
-                    '" type="button" data-invoice-sale-price-mode="base" data-invoice-sale-price-item="' + esc(itemId) +
+                    '" type="button" data-modal-save-change data-invoice-sale-price-mode="base" data-invoice-sale-price-item="' + esc(itemId) +
                     '" aria-pressed="' + String(selectedMode === 'base') + '"' + (selectedMode === 'base' ? ' disabled' : '') +
                     '>سعر البيع الأساسي</button>' +
                     '<button class="invoice-product-price-option' + (selectedMode === 'second' ? ' is-active' : '') +
-                    '" type="button" data-invoice-sale-price-mode="second" data-invoice-sale-price-item="' + esc(itemId) +
+                    '" type="button" data-modal-save-change data-invoice-sale-price-mode="second" data-invoice-sale-price-item="' + esc(itemId) +
                     '" aria-pressed="' + String(selectedMode === 'second') + '"' + (selectedMode === 'second' ? ' disabled' : '') +
                     '>' + esc(currency.secondSalePriceName) + '</button></div>';
             return '<article class="invoice-product-choice' + (line ? ' selected' : '') + '">' +
@@ -6329,7 +6429,7 @@
                     (extraPrice === null ? '' : '<small>' + esc(currency.secondSalePriceName) + ': ' + formatCurrentPriceInline(extraPrice, true) + '</small>') +
                     '<small>الكمية الحالية: ' + money(available) + '</small><small>الكمية بعد البيع: ' + money(remaining) + '</small></div>' +
                 '<div class="invoice-product-choice-actions">' +
-                    '<button class="invoice-product-add' + (line ? ' is-added' : '') + '" type="button" data-invoice-add-product="' + esc(itemId) +
+                    '<button class="invoice-product-add' + (line ? ' is-added' : '') + '" type="button" data-modal-save-change data-invoice-add-product="' + esc(itemId) +
                     '" aria-label="' + (line ? 'أضف وحدة أخرى من ' + esc(item.name || 'المنتج') + '؛ المضاف حاليًا ' + esc(money(displayedQuantity)) :
                         'أضف وحدة واحدة من ' + esc(item.name || 'المنتج') + ' إلى الفاتورة') +
                     '" ' + (atLimit ? 'disabled' : '') + '>' +
@@ -6512,12 +6612,12 @@
                 '<span class="invoice-line-summary-name">' + esc(itemName) + '</span><span class="invoice-line-summary-quantity" data-invoice-line-summary-quantity="' + esc(line.itemId) + '">الكمية: ' +
                 esc(summaryQuantity) + '</span><span class="invoice-line-summary-price">' + esc(salePriceLabel) + ': ' + esc(summaryPrice) +
                 '</span><i class="fas fa-chevron-down invoice-line-chevron" aria-hidden="true"></i></button>' +
-                '<button class="invoice-line-remove" type="button" data-remove-invoice-item="' + esc(line.itemId) + '" aria-label="حذف ' + esc(itemName) + ' من الفاتورة">×</button></div>' +
+                '<button class="invoice-line-remove" type="button" data-modal-save-change data-remove-invoice-item="' + esc(line.itemId) + '" aria-label="حذف ' + esc(itemName) + ' من الفاتورة">×</button></div>' +
                 '<div class="invoice-line-details" id="invoiceLineDetails-' + index + '" data-invoice-line-details' + (expanded ? '' : ' hidden') + '>' +
                 '<div class="invoice-line-heading"><div><div class="invoice-line-title"><span class="invoice-line-number">' + (index + 1) + '</span><strong>' + esc(itemName) + '</strong></div><div class="invoice-line-stock">الكمية المتوفرة في المخزون: ' + money(maxQuantity) + '</div></div></div>' +
                 '<div class="invoice-line-fields">' +
                 '<label>الكمية<input type="number" min="0.01" max="' + esc(maxQuantity) + '" step="0.01" inputmode="decimal" data-invoice-quantity="' + esc(line.itemId) + '" value="' + esc(line.quantityInput) + '" aria-label="كمية ' + esc(itemName) + '"></label>' +
-                '<label>سعر الوحدة (' + esc(currencyLabel(lineCurrencyMode)) + ')<div class="invoice-price-input"><input type="text" inputmode="decimal" data-currency-amount-input data-invoice-price="' + esc(line.itemId) + '" value="' + esc(currencyAmountInputValue(line.priceInput)) + '" aria-label="سعر وحدة ' + esc(itemName) + '"><button type="button" data-invoice-price-currency-toggle="' + esc(line.itemId) + '" aria-label="تبديل عملة سعر ' + esc(itemName) + ' إلى ' + esc(currencyLabel(lineCurrencyMode === 'primary' ? 'secondary' : 'primary')) + '"' + (showPriceCurrencyToggle ? '' : ' hidden') + '>⇄</button></div><small class="invoice-price-counterpart" data-invoice-price-counterpart hidden></small></label>' +
+                '<label>سعر الوحدة (' + esc(currencyLabel(lineCurrencyMode)) + ')<div class="invoice-price-input"><input type="text" inputmode="decimal" data-currency-amount-input data-invoice-price="' + esc(line.itemId) + '" value="' + esc(currencyAmountInputValue(line.priceInput)) + '" aria-label="سعر وحدة ' + esc(itemName) + '"><button type="button" data-modal-save-change data-invoice-price-currency-toggle="' + esc(line.itemId) + '" aria-label="تبديل عملة سعر ' + esc(itemName) + ' إلى ' + esc(currencyLabel(lineCurrencyMode === 'primary' ? 'secondary' : 'primary')) + '"' + (showPriceCurrencyToggle ? '' : ' hidden') + '>⇄</button></div><small class="invoice-price-counterpart" data-invoice-price-counterpart hidden></small></label>' +
                 '</div><div class="invoice-line-total">إجمالي المنتج: ' + (lineTotal === null ? '—' : esc(formatInvoicePrice(lineTotal, {
                     exchangeRateAtSale: currency.exchangeRate,
                     secondaryCurrencyNameAtSale: secondaryCurrencyName(),
@@ -6813,7 +6913,23 @@
         setInvoiceError('');
         $('invoiceSaleTitle').textContent = editingInvoice ? 'تعديل فاتورة مبيعات ' + formatInvoiceNumber(editingInvoice.invoiceNumber) : 'تجهيز فاتورة مبيعات';
         $('invoiceDetailsTitle').textContent = editingInvoice ? 'تعديل بيانات الفاتورة ' + formatInvoiceNumber(editingInvoice.invoiceNumber) : 'بيانات الزبون ومعاينة الفاتورة';
-        $('saveInvoiceButton').textContent = editingInvoice ? 'حفظ تعديل الفاتورة' : 'حفظ الفاتورة';
+        var invoiceSaveButton = $('saveInvoiceButton');
+        var invoiceSaveFooter = invoiceSaveButton.closest('.modal-save-footer');
+        if (editingInvoice) {
+            invoiceSaveButton.dataset.modalSave = '';
+            invoiceSaveButton.dataset.modalSaveScope = 'invoiceDetailsModal';
+            invoiceSaveButton.disabled = true;
+        } else {
+            delete invoiceSaveButton.dataset.modalSave;
+            delete invoiceSaveButton.dataset.modalSaveScope;
+            invoiceSaveButton.disabled = false;
+            if (invoiceSaveFooter) {
+                $('invoiceDetailsModal').querySelector('.invoice-details-actions').appendChild(invoiceSaveButton);
+                $('invoiceDetailsModal').querySelector('.invoice-details-actions').classList.remove('has-detached-save');
+                if (!invoiceSaveFooter.querySelector('[data-modal-save]')) invoiceSaveFooter.remove();
+            }
+        }
+        invoiceSaveButton.querySelector('span').textContent = editingInvoice ? 'حفظ التعديل' : 'حفظ الفاتورة';
         updateInvoiceDiscountUi();
         renderInvoiceProductChoices();
         renderInvoiceLines();
@@ -7314,6 +7430,8 @@
             source: SOURCE
         }));
         button.disabled = true;
+        button.dataset.saving = 'true';
+        var saved = false;
         setInvoiceError('');
         try {
             if (!previousInvoice) {
@@ -7334,6 +7452,7 @@
             catch (summaryError) { summaryFailed = true; console.error('Invoice saved but daily-profit summary failed:', summaryError); }
             var activityFailed = false;
             activityFailed = !await logMobileActivity(previousInvoice ? 'update' : 'sell', result.invoice, previousInvoice, result.inventoryMovements);
+            saved = true;
             closeModal('invoiceDetailsModal');
             renderProducts();
             renderHistory();
@@ -7344,7 +7463,8 @@
                 ? error.message
                 : 'تعذر حفظ الفاتورة؛ لم يتم اعتماد أي تغيير على المخزون.');
         } finally {
-            button.disabled = false;
+            button.dataset.saving = 'false';
+            button.disabled = saved;
         }
     }
 
@@ -10031,10 +10151,12 @@
         $('purchaseOrderComposeTab').tabIndex = showHistory ? -1 : 0;
         $('purchaseOrderHistoryTab').tabIndex = showHistory ? 0 : -1;
         if (showHistory) loadPurchaseOrderHistory(true);
+        ensureModalSaveFooter($('purchaseOrderModal'));
     }
 
     function markPurchaseOrderDirty() {
         purchaseOrderDirty = true;
+        enableModalSaveButton($('purchaseOrderSaveButton'));
         purchaseOrderSetFeedback('', '');
     }
 
@@ -10069,6 +10191,7 @@
             purchaseOrderExchangeRate = validExchangeRate(currency.exchangeRate);
             purchaseOrderSecondaryCurrencyName = secondaryCurrencyName();
             purchaseOrderDirty = false;
+            $('purchaseOrderSaveButton').disabled = true;
             $('purchaseOrderSupplier').value = '';
             $('purchaseOrderNote').value = '';
             $('purchaseOrderMetadata').open = false;
@@ -10250,6 +10373,7 @@
         }
         purchaseOrderSecondaryCurrencyName = order.secondaryCurrencyNameAtCreation || secondaryCurrencyName();
         purchaseOrderDirty = false;
+        $('purchaseOrderSaveButton').disabled = true;
         $('purchaseOrderSupplier').value = purchaseOrderSupplierName;
         $('purchaseOrderNote').value = purchaseOrderNote;
         $('purchaseOrderMetadata').open = Boolean(purchaseOrderSupplierName || purchaseOrderNote);
@@ -10266,7 +10390,7 @@
         $('purchaseOrderUnregisteredToggle').setAttribute('aria-expanded', 'false');
         $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('aria-hidden');
         $('purchaseOrderModal').querySelector('[role="dialog"]').removeAttribute('inert');
-        $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ التعديلات';
+        $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ التعديل';
         $('purchaseOrderUnregisteredCurrency').textContent = purchaseOrderPriceCurrency(purchaseOrderCurrencyMode);
         purchaseOrderSetFeedback('', '');
         renderPurchaseOrderProductResults();
@@ -10399,6 +10523,7 @@
         };
         purchaseOrderSaving = true;
         $('purchaseOrderSaveButton').disabled = true;
+        $('purchaseOrderSaveButton').dataset.saving = 'true';
         purchaseOrderSetFeedback('جارٍ حفظ طلب الشراء…', '');
         try {
             var savedOrder = await savePurchaseOrderRecord(
@@ -10416,7 +10541,7 @@
             purchaseOrderNote = orderData.note;
             purchaseOrderCreatedAt = orderData.createdAt;
             purchaseOrderDirty = false;
-            $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ التعديلات';
+            $('purchaseOrderSaveButton').innerHTML = '<i class="fas fa-floppy-disk" aria-hidden="true"></i> حفظ التعديل';
             purchaseOrderSetFeedback('تم حفظ الطلبية في سجل طلبات الشراء دون تغيير المخزون أو المبيعات.', 'success');
             renderPurchaseOrderLines();
             loadPurchaseOrderHistory(true);
@@ -10426,7 +10551,8 @@
             purchaseOrderSetFeedback(error && error.message ? error.message : 'تعذر حفظ طلبية الشراء.', 'error');
         } finally {
             purchaseOrderSaving = false;
-            $('purchaseOrderSaveButton').disabled = false;
+            $('purchaseOrderSaveButton').dataset.saving = 'false';
+            $('purchaseOrderSaveButton').disabled = !purchaseOrderDirty;
         }
     }
 
@@ -11620,6 +11746,7 @@
         $('accountEmail').value = currentUser && currentUser.email ? currentUser.email : '';
         $('accountName').value = accountProfile.uid === (currentUser && currentUser.uid) ? accountProfile.displayName : (currentUser && currentUser.displayName || '');
         $('accountPhone').value = accountProfile.uid === (currentUser && currentUser.uid) ? accountProfile.phoneNumber : '';
+        $('saveAccountButton').disabled = true;
         showError('accountError', accountProfileLoadError);
         $('accountError').classList.toggle('is-error', Boolean(accountProfileLoadError));
     }
@@ -11665,6 +11792,7 @@
         $('companyOfferings').value = accountCompanyProfile.offerings;
         $('companyAddress').value = accountCompanyProfile.address;
         $('companyDetails').value = accountCompanyProfile.details;
+        $('saveCompanyProfileButton').disabled = !accountCompanyProfileDirty;
         renderAccountCompanyContacts();
         renderAccountCompanySocialLinks();
     }
@@ -11674,7 +11802,7 @@
             return '<div class="company-contact-row">' +
                 '<label for="companyContactName' + index + '">الاسم (اختياري)<input id="companyContactName' + index + '" data-company-contact-name="' + index + '" type="text" maxlength="60" value="' + esc(contact.name) + '" placeholder="اسم الشخص (اختياري)"></label>' +
                 '<label for="companyContactPhone' + index + '">رقم الهاتف<input id="companyContactPhone' + index + '" data-company-contact-phone="' + index + '" type="tel" inputmode="tel" maxlength="30" value="' + esc(contact.phone) + '" placeholder="رقم الهاتف"></label>' +
-                '<button class="company-remove-contact" type="button" data-remove-company-contact="' + index + '" aria-label="إزالة رقم التواصل">إزالة</button>' +
+                '<button class="company-remove-contact" type="button" data-modal-save-change data-remove-company-contact="' + index + '" aria-label="إزالة رقم التواصل">إزالة</button>' +
                 '</div>';
         }).join('');
         $('addCompanyContactButton').disabled = accountCompanyProfile.contacts.length >= 3;
@@ -11688,12 +11816,12 @@
             return '<div class="company-social-link-row">' +
                 '<div class="company-social-link-platform"><span class="company-social-icon company-social-icon--' + esc(platform.id) + '" aria-hidden="true"><i class="fa-brands ' + esc(platform.icon) + '"></i></span><strong>' + esc(platform.name) + '</strong></div>' +
                 '<label for="companySocialUrl' + index + '">بيانات التواصل<input id="companySocialUrl' + index + '" data-company-social-url="' + index + '" type="text" dir="auto" maxlength="300" value="' + esc(link.url) + '" placeholder="رابط أو رقم أو اسم مستخدم"></label>' +
-                '<button class="company-remove-social" type="button" data-remove-company-social="' + index + '" aria-label="إزالة وسيلة التواصل: ' + esc(platform.name) + '">إزالة</button>' +
+                '<button class="company-remove-social" type="button" data-modal-save-change data-remove-company-social="' + index + '" aria-label="إزالة وسيلة التواصل: ' + esc(platform.name) + '">إزالة</button>' +
                 '</div>';
         }).join('') || '<p class="company-social-empty">لم تتم إضافة وسائل تواصل بعد.</p>';
         $('companySocialPlatforms').querySelector('.company-social-platforms').innerHTML = COMPANY_SOCIAL_PLATFORMS.map(function (platform) {
             var selected = selectedPlatforms.has(platform.id);
-            return '<button class="company-social-platform' + (selected ? ' is-added' : '') + '" type="button" data-add-company-social="' + platform.id + '" aria-pressed="' + String(selected) + '" ' + (selected ? 'disabled' : '') + '>' +
+            return '<button class="company-social-platform' + (selected ? ' is-added' : '') + '" type="button" data-modal-save-change data-add-company-social="' + platform.id + '" aria-pressed="' + String(selected) + '" ' + (selected ? 'disabled' : '') + '>' +
                 '<span class="company-social-icon company-social-icon--' + esc(platform.id) + '" aria-hidden="true"><i class="fa-brands ' + esc(platform.icon) + '"></i></span>' +
                 '<span>' + esc(platform.name) + '</span>' +
                 '<small>' + (selected ? 'تمت الإضافة' : 'إضافة') + '</small></button>';
@@ -12250,15 +12378,19 @@
         }
         var button = $('saveAccountButton');
         button.disabled = true;
+        button.dataset.saving = 'true';
+        var saved = false;
         try {
             await persistAccountProfile(user, displayName, phoneNumber, false);
+            saved = true;
             showError('accountError', 'تم حفظ بيانات الحساب.');
             $('accountError').classList.remove('is-error');
         } catch (error) {
             showError('accountError', accountSaveErrorMessage(error));
             $('accountError').classList.add('is-error');
         } finally {
-            button.disabled = false;
+            button.dataset.saving = 'false';
+            button.disabled = saved;
         }
     });
     $('accountLogoutButton').addEventListener('click', async function () {
@@ -12479,6 +12611,8 @@
         });
         var previousCompanyProfile = auditSnapshot(accountCompanyProfile);
         button.disabled = true;
+        button.dataset.saving = 'true';
+        var saved = false;
         status.classList.remove('is-error');
         status.textContent = 'جارٍ حفظ بيانات الشركة...';
         try {
@@ -12489,6 +12623,7 @@
             if (!auth || !auth.currentUser || auth.currentUser.uid !== user.uid) return;
             accountCompanyProfile = companyProfile;
             accountCompanyProfileDirty = false;
+            saved = true;
             await saveAccountProfileCache(user);
             var logSaved = await recordDataChange('updated', 'account', user.uid, 'تحديث بيانات الشركة ووسائل التواصل', previousCompanyProfile, companyProfile);
             status.textContent = 'تم حفظ بيانات الشركة بنجاح.' + (logSaved ? '' : ' تعذر تسجيل العملية.');
@@ -12499,7 +12634,8 @@
                 : 'تعذر حفظ بيانات الشركة. تحقق من الاتصال وحاول مجددًا.';
             status.classList.add('is-error');
         } finally {
-            button.disabled = false;
+            button.dataset.saving = 'false';
+            button.disabled = !accountCompanyProfileDirty || saved;
         }
     });
     $('productSearch').addEventListener('input', function () { renderProducts(); scrollToProductsTop(); });

@@ -2672,3 +2672,64 @@ body input[type="number"]::-webkit-outer-spin-button {
     .bulk-product-line-toggle { gap: 6px; }
     .bulk-product-line-details { padding: 0 9px 10px; }
 }
+
+.modal-save-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 35;
+    display: flex;
+    flex: 0 0 auto;
+    align-self: stretch;
+    margin: auto -18px -18px;
+    padding: 11px 18px max(12px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: 0 -8px 18px rgba(0, 0, 0, .12);
+}
+.modal-save-footer[hidden] { display: none; }
+.modal-save-footer [data-modal-save] {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 48px;
+    margin: 0;
+}
+.modal-save-footer [data-modal-save]:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+    filter: saturate(.55);
+    box-shadow: none;
+}
+#currencySettingsModal .settings-modal.standardized-modal-window {
+    display: flex;
+    flex-direction: column;
+}
+#currencySettingsModal .currency-settings {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+.standardized-modal-window > .modal-save-footer {
+    margin-right: -20px;
+    margin-bottom: -20px;
+    margin-left: -20px;
+    padding-right: 20px;
+    padding-left: 20px;
+}
+.account-modal > .modal-save-footer {
+    margin-right: -18px;
+    margin-bottom: -18px;
+    margin-left: -18px;
+}
+.location-edit-actions.has-detached-save { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.product-location-actions.has-detached-save { grid-template-columns: minmax(0, 1fr); }
+.invoice-details-actions.has-detached-save { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.purchase-order-summary-section.has-detached-save { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) {
+    .standardized-modal-window > .modal-save-footer {
+        margin-right: -8px;
+        margin-bottom: -14px;
+        margin-left: -8px;
+        padding-right: 8px;
+        padding-left: 8px;
+    }
+}
