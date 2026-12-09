@@ -429,6 +429,61 @@ test('only the configured administrator can create, list, revoke, and delete unu
     await assertSucceeds(deleteDoc(invitationRef));
 });
 
+test('only the administrator can revoke and reactivate another approved account', async () => {
+    const targetUid = 'account-revocation-target';
+    const accountRef = doc(userContext(adminUid).firestore(), 'account_access', targetUid);
+    const ownerRef = doc(userContext(targetUid).firestore(), 'account_access', targetUid);
+    const otherRef = doc(userContext('unrelated-user').firestore(), 'account_access', targetUid);
+    const adminSelfRef = doc(userContext(adminUid).firestore(), 'account_access', adminUid);
+
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await Promise.all([
+            setDoc(doc(db, 'account_access', targetUid), {
+                uid: targetUid,
+                email: `${targetUid}@example.test`,
+                status: 'approved',
+                role: 'user',
+                createdAt: Timestamp.now(),
+                approvedAt: Timestamp.now()
+            }),
+            setDoc(doc(db, 'account_access', adminUid), {
+                uid: adminUid,
+                email: 'admin@example.test',
+                status: 'approved',
+                role: 'admin'
+            })
+        ]);
+    });
+
+    const revokeUpdate = {
+        status: 'revoked',
+        revokedByUid: adminUid,
+        revokedAt: serverTimestamp()
+    };
+    await assertFails(updateDoc(ownerRef, revokeUpdate));
+    await assertFails(updateDoc(otherRef, revokeUpdate));
+    await assertFails(updateDoc(adminSelfRef, revokeUpdate));
+    await assertFails(updateDoc(accountRef, {
+        ...revokeUpdate,
+        email: 'changed@example.test'
+    }));
+    await assertSucceeds(updateDoc(accountRef, revokeUpdate));
+    assert.equal((await getDoc(accountRef)).data().status, 'revoked');
+
+    await assertFails(updateDoc(ownerRef, {
+        status: 'approved',
+        reactivatedByUid: targetUid,
+        reactivatedAt: serverTimestamp()
+    }));
+    await assertSucceeds(updateDoc(accountRef, {
+        status: 'approved',
+        reactivatedByUid: adminUid,
+        reactivatedAt: serverTimestamp()
+    }));
+    assert.equal((await getDoc(accountRef)).data().status, 'approved');
+});
+
 test('an unapproved account cannot read or write application data or approve itself', async () => {
     const uid = 'pending-user';
     const db = userContext(uid).firestore();

@@ -141,6 +141,28 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    function validAdminAccountRevocation(userId) {
+      return isAdmin()
+        && request.auth.uid != userId
+        && resource.data.status == 'approved'
+        && request.resource.data.status == 'revoked'
+        && request.resource.data.revokedByUid == request.auth.uid
+        && request.resource.data.revokedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'revokedByUid', 'revokedAt']);
+    }
+
+    function validAdminAccountReactivation(userId) {
+      return isAdmin()
+        && request.auth.uid != userId
+        && resource.data.status == 'revoked'
+        && request.resource.data.status == 'approved'
+        && request.resource.data.reactivatedByUid == request.auth.uid
+        && request.resource.data.reactivatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reactivatedByUid', 'reactivatedAt']);
+    }
+
     function validCloudinarySettings() {
       let data = request.resource.data;
       return data.keys().hasOnly(['enabled', 'cloudName', 'uploadPreset', 'updatedAt'])
@@ -225,9 +247,11 @@ service cloud.firestore {
       allow create: if !isAnonymousUser()
         && !exists(accessPath(userId))
         && (validPendingAccount(userId) || validAccountApproval(userId));
-      allow update: if !isAnonymousUser()
-        && resource.data.status == 'pending'
-        && validAccountApproval(userId);
+      allow update: if validAdminAccountRevocation(userId)
+        || validAdminAccountReactivation(userId)
+        || (!isAnonymousUser()
+          && resource.data.status == 'pending'
+          && validAccountApproval(userId));
       allow delete: if false;
     }
 
