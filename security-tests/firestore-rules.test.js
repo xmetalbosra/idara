@@ -43,7 +43,7 @@ const projectId = 'demo-idara-purchase-backup-tests';
 const authEmulatorPort = 19099;
 const firestoreEmulatorPort = 18080;
 const storageEmulatorPort = 19199;
-const adminUid = 'Bflk7ZD8nfWMuIIKGK3FkCVXzHX2';
+const adminUid = 'BTuawNTXPaZrbSgFt9CswCgLgV92';
 const rulesPath = fileURLToPath(new URL('../firestore.rules', import.meta.url));
 const storageRulesPath = fileURLToPath(new URL('../storage.rules', import.meta.url));
 let testEnv;

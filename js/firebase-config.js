@@ -1,13 +1,13 @@
 var firebaseConfig = {
-    apiKey: "AIzaSyCMMPXFPgX2jQRUUFoc085f9WCdBQSyXLI",
-    authDomain: "sall-8001c.firebaseapp.com",
-    projectId: "sall-8001c",
-    storageBucket: "sall-8001c.firebasestorage.app",
-    messagingSenderId: "684674907008",
-    appId: "1:684674907008:web:6f02b81b8a442c49ed5f65"
+    apiKey: "AIzaSyBHIzn1mTcFbaPVVsDka9VWpAUXjyP6v8U",
+    authDomain: "idara-c96de.firebaseapp.com",
+    projectId: "idara-c96de",
+    storageBucket: "idara-c96de.firebasestorage.app",
+    messagingSenderId: "435667863553",
+    appId: "1:435667863553:web:1c3c823890ca326c14d800"
 };
 
-var firebaseAppName = 'sall-8001c';
+var firebaseAppName = 'idara-c96de';
 var firebaseAppInstance = null;
 var firebaseAuthInstance = null;
 var firebaseDbInstance = null;
@@ -111,6 +111,6 @@ window.firebaseAuth = firebaseAuthInstance;
 window.firebaseDb = firebaseDbInstance;
 window.firebaseDbPersistenceReady = firebaseDbPersistenceReady;
 window.getFirebaseDb = getFirebaseDb;
-window.firebaseAdminUid = 'Bflk7ZD8nfWMuIIKGK3FkCVXzHX2';
+window.firebaseAdminUid = 'BTuawNTXPaZrbSgFt9CswCgLgV92';
 if (firebaseAppInstance && firebaseAppInstance.firestore) getFirebaseDb();
 window.firebaseDbPersistenceReady = firebaseDbPersistenceReady;

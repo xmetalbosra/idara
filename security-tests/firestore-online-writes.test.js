@@ -15,7 +15,7 @@ function createHarness(options = {}) {
     const offlineEvents = [];
     const onlineEvents = [];
     const window = {
-        firebaseProjectId: 'sall-8001c',
+        firebaseProjectId: 'idara-c96de',
         navigator: { onLine: true },
         btoa: value => Buffer.from(value, 'binary').toString('base64'),
         fetch: async (url, options) => {
@@ -29,7 +29,7 @@ function createHarness(options = {}) {
     const api = window.IdaraFirestoreOnlineWrites;
     const auth = { currentUser: { getIdToken: async () => 'user-token' } };
     const writer = api.create({
-        projectId: 'sall-8001c',
+        projectId: 'idara-c96de',
         auth,
         fieldValue: {
             serverTimestamp: () => ({ sdkTransform: 'serverTimestamp' }),
@@ -158,10 +158,10 @@ test('online document writes use a server REST commit and encode supported trans
     assert.match(harness.calls[0].url, /documents:commit$/);
     assert.equal(harness.calls[0].options.headers.Authorization, 'Bearer user-token');
     const body = JSON.parse(harness.calls[0].options.body);
-    assert.equal(body.writes[0].update.name, 'projects/sall-8001c/databases/(default)/documents/users/u1/items/item-1');
+    assert.equal(body.writes[0].update.name, 'projects/idara-c96de/databases/(default)/documents/users/u1/items/item-1');
     assert.deepEqual(body.writes[0].updateTransforms.map(transform => transform.fieldPath).sort(), ['quantity', 'updatedAt']);
     assert.deepEqual(body.writes[0].updateMask.fieldPaths, ['name']);
-    assert.equal(body.writes[1].update.name, 'projects/sall-8001c/databases/(default)/documents/users/u1/stats/_sync');
+    assert.equal(body.writes[1].update.name, 'projects/idara-c96de/databases/(default)/documents/users/u1/stats/_sync');
     assert.equal(body.writes[1].updateTransforms[0].fieldPath, 'revision_items');
     assert.equal(harness.onlineEvents.length, 1);
     assert.deepEqual(Array.from(harness.onlineEvents[0].syncCollections), ['items']);
@@ -179,8 +179,8 @@ test('batch writes stay local until commit and are sent in one server request', 
     assert.equal(harness.calls.length, 1);
     const body = JSON.parse(harness.calls[0].options.body);
     assert.equal(body.writes.length, 3);
-    assert.equal(body.writes[1].delete, 'projects/sall-8001c/databases/(default)/documents/users/u1/categories/silver');
-    assert.equal(body.writes[2].update.name, 'projects/sall-8001c/databases/(default)/documents/users/u1/stats/_sync');
+    assert.equal(body.writes[1].delete, 'projects/idara-c96de/databases/(default)/documents/users/u1/categories/silver');
+    assert.equal(body.writes[2].update.name, 'projects/idara-c96de/databases/(default)/documents/users/u1/stats/_sync');
     assert.deepEqual(body.writes[2].updateTransforms.map(transform => transform.fieldPath), ['revision_categories']);
 });
 
@@ -243,7 +243,7 @@ test('sync metadata writes do not recursively increment their own revision', asy
 
     const body = JSON.parse(harness.calls[0].options.body);
     assert.equal(body.writes.length, 1);
-    assert.equal(body.writes[0].update.name, 'projects/sall-8001c/databases/(default)/documents/users/u1/stats/_sync');
+    assert.equal(body.writes[0].update.name, 'projects/idara-c96de/databases/(default)/documents/users/u1/stats/_sync');
 });
 
 test('one commit cannot increment revisions for more than one account', async () => {

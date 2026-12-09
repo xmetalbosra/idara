@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../js/firebase-config.js', import.meta.url), 'utf8');
-const cleanupKey = 'idaraFirestoreOnlineWritesV1:sall-8001c';
-const initializedKey = 'idaraFirestorePersistenceInitializedV1:sall-8001c';
+const cleanupKey = 'idaraFirestoreOnlineWritesV1:idara-c96de';
+const initializedKey = 'idaraFirestorePersistenceInitializedV1:idara-c96de';
 
 function loadFirebaseConfig(options = {}) {
     const storage = options.storage || new Map();
@@ -24,7 +24,7 @@ function loadFirebaseConfig(options = {}) {
     const authNamespace = function () { return auth; };
     authNamespace.Auth = { Persistence: { LOCAL: 'local' } };
     const app = {
-        name: 'sall-8001c',
+        name: 'idara-c96de',
         auth: () => auth,
         firestore: () => firestore
     };
